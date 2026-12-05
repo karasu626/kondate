@@ -497,26 +497,26 @@ function stockRecipes(item) {
 }
 
 function nutrientSection(recipe) {
-  const member = membersForMenu(getState().people).find(person => adultReference(person)?.kcal);
-  const ref = member && adultReference(member);
+  const ref = membersForMenu(getState().people).map(adultReference).find(reference => reference?.kcal);
+  const mealKcal = ref && Math.round(ref.kcal / 3);
   const ratios = { protein: ref?.protein, fat: 20, carbs: 50 };
   const kcal = recipe.nutrients.kcal == null ? null : Math.round(recipe.nutrients.kcal);
   return `<section class="screen-section"><h2>栄養（1人分）</h2><div class="surface nutrition">
     <p class="reading meal-energy"><small>1人分</small> ${kcal ?? '—'}${kcal == null ? '' : '<small>kcal</small>'}</p>
-    ${ref ? `<p class="nutrition-reference">1日の目安 ${ref.kcal.toLocaleString('ja-JP')} kcal${kcal == null ? '' : `（${Math.round(kcal / ref.kcal * 100)}%）`}</p>
-    <p class="muted nutrition-columns">料理1人分 / 1日の目安</p>` : ''}
+    ${mealKcal ? `<p class="nutrition-reference">1食の目安 ${mealKcal.toLocaleString('ja-JP')} kcal${kcal == null ? '' : `（${Math.round(kcal / mealKcal * 100)}%）`}</p>
+    <p class="muted nutrition-columns">料理1人分 / 1食の目安</p>` : ''}
     <dl class="nutrition-list">${['protein','fat','carbs','fiber','saltEquivalent'].map(key => {
       const [label, unit] = NUTRIENTS[key];
       const actual = recipe.nutrients[key];
-      const target = ref && Object.hasOwn(ratios, key) ? Math.round(ref.kcal * ratios[key] / 100 / (key === 'fat' ? 9 : 4)) : null;
+      const target = ref && Object.hasOwn(ratios, key) ? Math.round(ref.kcal * ratios[key] / 300 / (key === 'fat' ? 9 : 4)) : null;
       const amount = actual == null ? '—' : `${decimal(actual)}${target ? ' / ' + target : ''} ${unit}`;
       return `<div class="nutrient"><div><dt>${label}</dt><dd>${amount}</dd></div>
-      ${target && actual != null ? `<progress aria-label="${label}の1日の目安に対する割合" value="${actual}" max="${target}"></progress>` : ''}</div>`;
+      ${target && actual != null ? `<progress aria-label="${label}の1食の目安に対する割合" value="${Math.min(actual, target)}" max="${target}"></progress>` : ''}</div>`;
     }).join('')}</dl>
     <details>${sectionRow('ほかの栄養')}<dl>${['folate','iron','calcium'].map(key => {
       const [label, unit] = NUTRIENTS[key];
       const actual = recipe.nutrients[key];
-      return `<div class="inline"><dt>${label}</dt><dd>${actual == null ? '—' : `${decimal(actual)} ${unit}`}</dd></div>`;
+      return `<div class="nutrient"><div><dt>${label}</dt><dd>${actual == null ? '—' : `${decimal(actual)} ${unit}`}</dd></div></div>`;
     }).join('')}</dl></details>
     <p class="muted">出典：日本食品標準成分表（八訂）増補2023年</p>
     </div></section>`;
@@ -660,8 +660,8 @@ function stockSheet(current) {
     <div class="stock-sheet-body">
     ${actions ? `<div class="surface"><p class="list-row"><span>賞味期限（目安）</span><span>${e(current.expiry || '要確認')}</span></p>
       <button class="list-row" data-action="edit-stock">量を直す${icon('chevron-right')}</button>
-      ${canFreeze ? `<button class="list-row" data-action="freeze-stock">${icon('snowflake')}<span>冷凍した</span></button>` : ''}
-      <button class="list-row" data-action="finish-stock">使い切った${icon('check')}</button>
+      ${canFreeze ? `<button class="list-row" data-action="freeze-stock"><span>冷凍した</span>${icon('chevron-right')}</button>` : ''}
+      <button class="list-row" data-action="finish-stock"><span>使い切った</span>${icon('chevron-right')}</button>
       ${rule.note ? `<p class="muted list-row">${e(rule.note)}</p>` : ''}</div>${stockRecipes(current)}` :
       `<form class="surface settings-form" data-form="stock" data-manual-expiry="${Boolean(current?.expiry)}">
       ${field('食材名', input('name', current?.name, 'required maxlength="100"'))}
@@ -848,7 +848,10 @@ function choose(trigger) {
     const query = event.target.value.normalize('NFKC').trim();
     for (const button of dialog.querySelectorAll('[data-choice]')) button.hidden = !button.textContent.normalize('NFKC').includes(query);
   });
-  dialog.addEventListener('close', () => { dialog.remove(); if (trigger.isConnected) trigger.focus(); }, { once: true });
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    if (trigger.isConnected) trigger.focus({ preventScroll: true });
+  }, { once: true });
   document.body.append(dialog);
   dialog.showModal();
 }
@@ -932,7 +935,7 @@ function openDraft(id = crypto.randomUUID(), base = {}) {
     draft.foodAdjustmentProposed = allocation != null;
   }
   render();
-  window.scrollTo(0, 0);
+  app.scrollTop = 0;
 }
 
 function patchJobs() {
@@ -1404,7 +1407,7 @@ addEventListener('hashchange', async () => {
   closeMealEditor();
   if (await consumeAuthLink() && repository.session && !recoveryInfo) await completeSignIn().catch(error => alertUser(error.message, true));
   render(true);
-  window.scrollTo(0, 0);
+  app.scrollTop = 0;
   refreshShared().catch(() => {});
   loadSettingsRoute().catch(() => {});
 });

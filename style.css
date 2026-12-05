@@ -15,6 +15,10 @@
   --s3: 16px;
   --s4: 24px;
   --round: 12px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --tab-content-height: 64px;
+  --tab-height: calc(1px + var(--tab-content-height) + 2 * var(--s1) + var(--safe-bottom));
   font: 400 17px/1.5 -apple-system, "Hiragino Sans", sans-serif;
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;
@@ -23,28 +27,34 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body { position: fixed; inset: 0 0 auto; height: 100dvh; margin: 0;
+  padding: var(--safe-top) 0 var(--safe-bottom); }
+body:has(#nav:not([hidden])) { padding-bottom: var(--tab-height); }
 h1,h2,h3,p,ol,ul,dl,dd,fieldset { margin: 0; }
 h1,h2,h3,strong,b,legend { font-weight: 600; }
 h1 { font-size: 34px; line-height: 1.25; }
 h2 { font-size: 22px; line-height: 1.35; }
 small { font-size: 13px; line-height: 1.45; }
-button,input,select { font: inherit; color: inherit; min-width: 0; }
+button,input,select,textarea { font: inherit; color: inherit; min-width: 0; }
+input,select,textarea { font-size: 17px; }
 button { cursor: pointer; }
 button:disabled { cursor: default; color: var(--muted); }
 a { color: var(--ink); text-decoration: none; }
-a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 .icon { width: 20px; height: 20px; flex: 0 0 20px; vertical-align: middle; }
-#app { max-width: 720px; margin: 0 auto; padding: var(--s3); outline: none; }
-body:has(#nav:not([hidden]))::after { display: block; content: ""; height: calc(76px + env(safe-area-inset-bottom)); }
+#app { max-width: 720px; height: 100%; margin: 0 auto; padding: var(--s3); outline: none;
+  /* Suppress the bounce at the end of the content as well as scroll chaining. */
+  overflow-y: auto; overscroll-behavior: none; -webkit-overflow-scrolling: touch; }
+body:has(dialog:modal) #app { overflow-y: hidden; }
 .page-head { margin: 0 0 var(--s3); overflow-wrap: anywhere; }
 #nav { position: fixed; inset: auto 0 0; z-index: 2; display: flex; justify-content: center; background: var(--paper);
-  border-top: 1px solid var(--line); padding: var(--s1) var(--s1) calc(var(--s1) + env(safe-area-inset-bottom)); }
+  border-top: 1px solid var(--line); padding: var(--s1) var(--s1) calc(var(--s1) + var(--safe-bottom)); }
 #nav a { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--s1);
-  flex: 1 1 0; max-width: 128px; min-height: 64px; color: var(--ink); font-size: 11px; }
+  flex: 1 1 0; max-width: 128px; min-height: var(--tab-content-height); color: var(--ink); font-size: 11px; }
 #nav a[aria-current] { color: var(--accent); font-weight: 600; }
 .tab-icon { width: 24px; height: 24px; mask: var(--tab-icon) center / contain no-repeat; background: currentColor; }
 #nav a[href="#menu"] { --tab-icon: url('./icons/utensils.svg'); }
@@ -80,7 +90,7 @@ li + li > .list-row::before,.surface > .list-row + .list-row::before,li.list-row
 .quiet { min-height: 44px; padding: var(--s2) var(--s3); font-size: 15px; }
 .icon-button { width: 44px; height: 44px; padding: 0; }
 .back { margin: 0 0 var(--s2); min-height: 44px; font-size: 15px; }
-.notice { position: fixed; inset: auto var(--s3) calc(76px + env(safe-area-inset-bottom)); z-index: 3;
+.notice { position: fixed; inset: auto var(--s3) calc(var(--tab-height) + 3px); z-index: 3;
   margin: 0 auto; max-width: 560px; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--round);
   background: var(--paper); font-size: 15px; }
 .notice-link { margin: 0 0 var(--s3); background: var(--pale); color: var(--accent); border-radius: var(--round); }
@@ -108,7 +118,8 @@ input[type=checkbox] { accent-color: var(--accent); }
 .nutrition-list { margin-top: var(--s2); }
 .nutrient { padding: var(--s2) 0; border-top: 1px solid var(--line); }
 .nutrient > div { display: flex; justify-content: space-between; gap: var(--s1); font-size: 15px; }
-.nutrition details { padding: var(--s1) 0; }
+.nutrition details { padding: 0; }
+.nutrition .detail-toggle { padding-inline: 0; border-top: 1px solid var(--line); }
 progress { display: block; width: 100%; height: 6px; margin: var(--s1) 0 0; border: 0; border-radius: 3px;
   appearance: none; background: var(--line); color: var(--accent); }
 progress::-webkit-progress-bar { background: var(--line); border-radius: 3px; }
@@ -128,9 +139,11 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 3px; }
 .stock-tile > strong { max-width: 100%; font-size: 15px; }
 .tile-date { justify-self: end; font-variant-numeric: tabular-nums; }
 .keep-note { padding: 0 var(--s2); }
-.sheet { inset: auto 0 0; max-width: 560px; width: 100%; max-height: 87dvh; margin: 0 auto; padding: var(--s3);
+.sheet { inset: auto 0 0; max-width: 560px; width: 100%;
+  max-height: min(87dvh, calc(100dvh - var(--safe-top))); margin: 0 auto; padding: var(--s3);
   border: 0; border-radius: var(--round) var(--round) 0 0; background: var(--paper); color: var(--ink); border-top: 1px solid var(--line);
-  padding-bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+  padding-bottom: calc(var(--s3) + var(--safe-bottom));
+  overflow-y: auto; overscroll-behavior: none; -webkit-overflow-scrolling: touch; }
 .sheet::backdrop { background: transparent; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s2);
   margin: 0 0 var(--s2); }
@@ -194,13 +207,13 @@ summary { cursor: pointer; min-height: 44px; align-content: center; }
 .sheet-head h2 { font-size: 17px; }
 .stock-sheet[open] { display: flex; flex-direction: column; overflow: hidden; }
 .stock-sheet::before, .stock-sheet .sheet-head { flex: none; }
-.stock-sheet-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.stock-sheet-body { min-height: 0; overflow-y: auto; overscroll-behavior: none; -webkit-overflow-scrolling: touch; }
 
 .invite-card { padding: var(--s3); }
 .invite-code { overflow-wrap: anywhere; }
 .invite-link { display: grid; gap: var(--s1); margin: var(--s2) 0; font-size: 13px; }
 .invite-link textarea { width: 100%; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--round);
-  color: var(--ink); background: var(--paper); resize: none; overflow-wrap: anywhere; font: inherit; }
+  color: var(--ink); background: var(--paper); resize: none; overflow-wrap: anywhere; }
 .member { overflow-wrap: anywhere; }
 .member .quiet { flex: none; }
 .meal-frame { overflow: hidden; }

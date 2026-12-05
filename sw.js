@@ -1,6 +1,6 @@
 const scope = new URL(self.registration.scope);
 const prefix = 'kondate-shell-' + scope.pathname + ':';
-const version = prefix + 'a7cb53cfc75a';
+const version = prefix + 'v2';
 const shell = new Set(['./', './style.css', './app.mjs', './model.mjs', './storage.mjs', './shelf.mjs', './photo.mjs', './account.mjs', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './data/ingredients.json', './data/foods.json', './data/recipes.json',
   './data/shelf-life.json', './data/asset-sources.json', "./art/bean.svg", "./art/broccoli.svg", "./art/can.svg", "./art/cucumber.svg", "./art/daikon.svg", "./art/dairy.svg", "./art/dry-goods.svg", "./art/edible-mushrooms.svg", "./art/egg.svg", "./art/fish.svg", "./art/fruit.svg", "./art/garlic.svg", "./art/ginger.svg", "./art/grain.svg", "./art/leaf.svg", "./art/meat.svg", "./art/miso.svg", "./art/mushroom.svg", "./art/noodles.svg", "./art/onion.svg", "./art/pantry.svg", "./art/potato.svg", "./art/poultry.svg", "./art/produce.svg", "./art/root.svg", "./art/salt.svg", "./art/seasoning.svg", "./art/shrimp.svg", "./art/soybeans.svg", "./art/sprouts.svg", "./art/sweet-potato.svg", "./art/tofu.svg", "./art/yogurt.svg", "./icons/camera.svg", "./icons/check.svg", "./icons/chevron-left.svg", "./icons/chevron-right.svg", "./icons/clipboard-list.svg", "./icons/clock.svg", "./icons/plus.svg", "./icons/refrigerator.svg", "./icons/settings.svg", "./icons/snowflake.svg", "./icons/users.svg", "./icons/utensils.svg", "./icons/wallet.svg", "./icons/x.svg"]

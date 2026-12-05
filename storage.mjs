@@ -34,7 +34,7 @@ export class Supabase {
   constructor(config) {
     this.url = config.supabaseUrl;
     this.key = config.publishableKey;
-    const saved = JSON.parse(sessionStorage.getItem(authKey) || 'null');
+    const saved = JSON.parse(localStorage.getItem(authKey) || sessionStorage.getItem(authKey) || 'null');
     this.session = saved?.url === this.url ? saved.session : null;
   }
 
@@ -61,7 +61,7 @@ export class Supabase {
 
   storeSession(session) {
     this.session = session;
-    sessionStorage.setItem(authKey, JSON.stringify({ url: this.url, session }));
+    localStorage.setItem(authKey, JSON.stringify({ url: this.url, session }));
   }
 
   async login(email, password) {
@@ -115,6 +115,7 @@ export class Supabase {
   clearSession() {
     this.session = null;
     this.home = null;
+    localStorage.removeItem(authKey);
     sessionStorage.removeItem(authKey);
   }
 

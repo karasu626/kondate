@@ -2,7 +2,8 @@ export const GOALS = { weight: 'ダイエット', pcos: '妊活', strength: '筋
   balanced: '健康維持', budget: '節約' };
 export const NUTRIENTS = { kcal: ['エネルギー', 'kcal'], protein: ['たんぱく質', 'g'],
   fat: ['脂質', 'g'], carbs: ['炭水化物', 'g'], folate: ['葉酸', 'µg'],
-  iron: ['鉄', 'mg'], fiber: ['食物繊維', 'g'] };
+  iron: ['鉄', 'mg'], fiber: ['食物繊維', 'g'], saltEquivalent: ['食塩相当量', 'g'],
+  calcium: ['カルシウム', 'mg'] };
 export const membersForMenu = people => people.filter(person => person.inMenu !== false);
 export const emptyState = () => ({ people: [], stock: [], receipts: [], meals: {} });
 export const normalized = value => String(value ?? '').normalize('NFKC').toLowerCase()
@@ -69,42 +70,81 @@ export function nutrition(recipe, catalog, master) {
   }));
 }
 
-export function recommendations(recipes, state, catalog, master, today, options) {
+export const PANTRY_STAPLES = {
+  salt: '塩', sugar: '砂糖', soy: 'しょうゆ', miso: 'みそ', vinegar: '酢',
+  mirin: 'みりん', sake: '料理酒', oil: '油', sesameoil: 'ごま油', olive: 'オリーブ油',
+  pepper: 'こしょう', starch: '片栗粉', flour: '小麦粉', dashi: 'だし', sesame: 'いりごま',
+};
+
+const dayMs = 86_400_000;
+
+export function recommendations(recipes, state, catalog, master, today, options = {}) {
   const people = membersForMenu(state.people);
   const safe = allergyMatches(recipes, state.people, catalog);
   const dislikes = people.flatMap(person => person.dislikes ?? []).map(normalized);
-  const profiles = new Set(people.flatMap(person => person.goals ?? []));
-  const stock = state.stock.filter(item => item.quantity > 0 && item.grams !== 0 && (!item.expiry || item.expiry >= today));
-  const soon = new Date(today + 'T12:00:00Z');
-  soon.setUTCDate(soon.getUTCDate() + 3);
-  const by = soon.toISOString().slice(0, 10);
+  const goals = options.goal ? [options.goal] : [...new Set(people.flatMap(person => person.goals ?? []))];
+  const staplesToCheck = new Set(state.staplesToCheck ?? []);
+  const stockByKey = new Map();
+  for (const item of state.stock) {
+    const depleted = item.grams != null && item.grams !== '' && Number(item.grams) <= 0;
+    if (!(item.quantity > 0) || depleted || (item.expiry && item.expiry < today)) continue;
+    const key = Object.hasOwn(catalog, item.key) ? item.key : ingredientKey(item.name, catalog);
+    if (!key) continue;
+    if (!stockByKey.has(key)) stockByKey.set(key, []);
+    stockByKey.get(key).push(item);
+  }
+  const dayStart = Date.parse(today + 'T00:00:00+09:00');
+  const by = new Date(Date.parse(today) + 3 * dayMs).toISOString().slice(0, 10);
+  const cookedAt = options.cookedAt ?? {};
   const choices = safe.recipes.flatMap(recipe => {
     if (recipe.ingredients.some(({ key }) => {
       const [, label, , aliases] = catalog[key];
       return dislikes.some(word => [label, ...aliases].some(name => normalized(name).includes(word)));
     })) return [];
-    const goals = options.goal ? [options.goal] : [...profiles];
     const nutrients = nutrition(recipe, catalog, master);
-    const hasGoal = goal => goal === 'pcos' ? (nutrients.folate ?? 0) >= 40 || (nutrients.fiber ?? 0) >= 3
-      : recipe.tags.includes(goal);
-    if (options.goal && !hasGoal(options.goal)) return [];
+    const goalMatches = goals.filter(goal => goal === 'pcos'
+      ? (nutrients.folate ?? 0) >= 40 || (nutrients.fiber ?? 0) >= 3 : recipe.tags.includes(goal)).length;
+    if (options.goal && !goalMatches) return [];
+
     const scale = (people.length || recipe.servings) / recipe.servings;
-    const coverage = recipe.ingredients.map(({ key, grams }) => {
-      const stores = stock.filter(item => item.key === key);
-      const unfrozen = stores.filter(item => item.storage !== 'frozen');
-      return { key, grams: grams * scale, present: stores.length > 0,
-        enough: stores.reduce((sum, item) => sum + (Number(item.grams) || 0), 0) >= grams * scale,
-        thaw: stores.some(item => item.storage === 'frozen') &&
-          unfrozen.reduce((sum, item) => sum + (Number(item.grams) || 0), 0) < grams * scale,
-        soon: stores.some(item => item.expiry && item.expiry <= by) };
+    const required = new Map();
+    for (const { key, grams } of recipe.ingredients) {
+      required.set(key, (required.get(key) ?? 0) + grams * scale);
+    }
+    const coverage = [...required].map(([key, grams]) => {
+      const assumed = Object.hasOwn(PANTRY_STAPLES, key) && !staplesToCheck.has(key);
+      const stores = stockByKey.get(key) ?? [];
+      const available = availableAmount(stores, grams);
+      const unfrozen = availableAmount(stores.filter(item => item.storage !== 'frozen'), grams);
+      const expiry = stores.reduce((earliest, item) =>
+        item.expiry && (!earliest || item.expiry < earliest) ? item.expiry : earliest, '');
+      return { key, grams, assumed, present: stores.length > 0, enough: assumed || available.enough,
+        unknownAmount: !assumed && available.unknownAmount,
+        thaw: !assumed && available.enough && !unfrozen.enough, expiry,
+        soon: !assumed && available.enough && Boolean(expiry && expiry <= by) };
     });
-    if (options.inStock && !coverage.every(item => item.enough)) return [];
-    const score = coverage.reduce((sum, item) => sum + (item.enough ? 4 : item.present ? 2 : 0)
-      + (item.soon ? 3 : 0), goals.filter(hasGoal).length * 2);
-    return [{ ...recipe, nutrients, coverage, score }];
+    const missing = coverage.filter(item => !item.enough);
+    if (options.inStock && missing.length) return [];
+    const timestamp = Date.parse(cookedAt[recipe.id]);
+    const recent = timestamp >= dayStart - 7 * dayMs && timestamp < dayStart + dayMs;
+    const using = coverage.filter(item => item.present && !item.assumed);
+    return [{ ...recipe, nutrients, coverage, missing, using, recent, goalMatches,
+      soonCount: using.filter(item => item.soon).length }];
   });
-  return { recipes: choices.sort((a, b) => b.score - a.score || a.minutes - b.minutes),
-    uncertain: safe.uncertain };
+  return { recipes: choices.sort((a, b) => Number(a.recent) - Number(b.recent) ||
+    b.soonCount - a.soonCount || b.using.length - a.using.length || b.goalMatches - a.goalMatches ||
+    a.minutes - b.minutes),
+    uncertain: safe.uncertain, hasStock: stockByKey.size > 0 };
+}
+
+function availableAmount(stores, required) {
+  let known = 0;
+  let unknown = false;
+  for (const { grams } of stores) {
+    if (grams == null || grams === '') unknown = true;
+    else known += Number(grams) || 0;
+  }
+  return { enough: known >= required || unknown, unknownAmount: known < required && unknown };
 }
 
 export function suggestedFoodTax(receipt) {

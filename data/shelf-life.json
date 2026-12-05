@@ -349,7 +349,7 @@
     {
       "id": "root",
       "label": "大根",
-      "art": "root",
+      "art": "daikon",
       "keys": [
         "daikon"
       ],
@@ -373,7 +373,7 @@
     {
       "id": "burdock",
       "label": "ごぼう",
-      "art": "root",
+      "art": "produce",
       "keys": [],
       "names": [
         "ごぼう"
@@ -460,7 +460,7 @@
     {
       "id": "cucumber",
       "label": "きゅうり",
-      "art": "fruit",
+      "art": "cucumber",
       "keys": [
         "cucumber"
       ],
@@ -481,7 +481,7 @@
     {
       "id": "mushroom",
       "label": "きのこ",
-      "art": "mushroom",
+      "art": "edible-mushrooms",
       "keys": [
         "shiitake",
         "shimeji"
@@ -577,7 +577,7 @@
     {
       "id": "natto",
       "label": "納豆",
-      "art": "bean",
+      "art": "soybeans",
       "keys": [
         "natto"
       ],
@@ -642,7 +642,7 @@
     {
       "id": "dry",
       "label": "乾物・未開封の缶詰",
-      "art": "pantry",
+      "art": "dry-goods",
       "keys": [
         "oats",
         "tuna",
@@ -666,7 +666,7 @@
     {
       "id": "riceGrain",
       "label": "精米",
-      "art": "grain",
+      "art": "dry-goods",
       "keys": [
         "uncookedRice"
       ],
@@ -686,7 +686,7 @@
     {
       "id": "beans",
       "label": "大豆の水煮",
-      "art": "bean",
+      "art": "soybeans",
       "keys": [
         "soybean"
       ],
@@ -706,7 +706,7 @@
     {
       "id": "sprouts",
       "label": "もやし",
-      "art": "leaf",
+      "art": "sprouts",
       "keys": [
         "sprouts"
       ],
@@ -726,7 +726,7 @@
     {
       "id": "other",
       "label": "種類が分からない食材",
-      "art": "pantry",
+      "art": "dry-goods",
       "keys": [],
       "names": [],
       "days": {

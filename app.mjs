@@ -3,7 +3,7 @@ import { accountViews, inviteJoinError, buildInviteLink, displayDateTime } from 
 import { resizeMealPhoto, mealSearchLinks } from './photo.mjs';
 import { places, storageRule, remainingDays, estimateExpiry, freezeStock, printedWeight, receiptIngredientKey } from './shelf.mjs';
 import { Local, Supabase } from './storage.mjs';
-import { GOALS, NUTRIENTS, allergyOptions, ingredientKey, tokens, recommendations,
+import { GOALS, NUTRIENTS, PANTRY_STAPLES, allergyOptions, ingredientKey, tokens, recommendations,
   registerReceipt, monthSummary, adultReference, membersForMenu, suggestedFoodTax, knownReceiptItem, validJan } from './model.mjs';
 
 const app = document.querySelector('#app');
@@ -19,7 +19,7 @@ const sexChoices = { female: '女性', male: '男性', other: 'その他', priva
 const activityChoices = { low: '少なめ', medium: 'ふつう', high: '多め' };
 const formats = { 'image/png': true, 'image/jpeg': true, 'image/webp': true, 'image/heic': true, 'image/heif': true };
 const maxImage = 12 * 1024 * 1024;
-let catalog, master, recipes, shelf, home, draft, profileId, stockId, jobs = [];
+let catalog, master, recipes, shelf, assetSources, home, draft, profileId, stockId, jobs = [];
 let storageTab = 'cold';
 let scanInProgress = false;
 let previewUrl = '';
@@ -29,7 +29,6 @@ let jobEpoch = 0;
 const pausedDrafts = new Map();
 const firstAllergies = ['卵', '乳', '小麦', 'えび', 'かに', 'そば', '落花生', 'くるみ'];
 let month = today().slice(0, 7);
-let filters = { inStock: false };
 let busy = false;
 let loadingList = false;
 let noticeTimer;
@@ -53,6 +52,10 @@ const wordSegments = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('
 const art = name => `<img class="food-art" alt="" aria-hidden="true" src="./art/${name}.svg">`;
 const yen = value => '¥' + Math.round(value).toLocaleString('ja-JP');
 const currentRule = item => shelf.rows.find(row => row.id === item.shelfId) ?? storageRule(shelf.rows, item.key, item.name);
+const ingredientArt = item => {
+  const key = item.key || ingredientKey(item.name, catalog);
+  return art(assetSources.ingredientIllustrations[key] ?? currentRule(item).art);
+};
 const itemPlace = item => Object.hasOwn(places, item.storage) ? item.storage : 'cold';
 const queuedJobs = () => jobs.filter(job => !getState().receipts.some(receipt => receipt.id === job.id));
 const field = (label, control) => control.startsWith('<select')
@@ -282,7 +285,7 @@ async function loadSettingsRoute() {
 
 function mealArt(recipe) {
   return `<div class="meal-frame" data-meal-id="${recipe.id}">
-    <div class="hero-art">${recipe.ingredients.slice(0,3).map(({key}) => art(currentRule({key}).art)).join('')}</div>
+    <div class="hero-art">${recipe.ingredients.slice(0,3).map(ingredientArt).join('')}</div>
     <img class="meal-photo" alt="${e(recipe.name)}の写真" hidden></div>`;
 }
 
@@ -326,7 +329,8 @@ function applyPhotoUrls() {
     const path = cooked.get(Number(frame.dataset.mealId))?.photo_path;
     const url = photoUrls.get(path);
     const photo = frame.querySelector('.meal-photo');
-    frame.querySelector('.hero-art').hidden = Boolean(url);
+    const fallback = frame.querySelector('.hero-art');
+    if (fallback) fallback.hidden = Boolean(url);
     if (url) {
       if (photo.getAttribute('src') !== url) photo.src = url;
       photo.hidden = false;
@@ -341,8 +345,11 @@ async function refreshCooked() {
   const epoch = jobEpoch;
   const rows = await repository.cookedRecipes();
   if (epoch !== jobEpoch) return;
+  const orderChanged = rows.length !== cooked.size ||
+    rows.some(row => row.cooked_at !== cooked.get(row.recipe_id)?.cooked_at);
   cooked.clear();
   for (const row of rows) cooked.set(row.recipe_id,row);
+  if (orderChanged && path() === 'menu' && !selection() && !busy) render();
   const alive = new Set(rows.map(row => row.photo_path));
   for (const [path, url] of photoUrls) {
     if (!alive.has(path)) { URL.revokeObjectURL(url); photoUrls.delete(path); }
@@ -408,31 +415,85 @@ function onboarding() {
 }
 
 function mealFacts(recipe) {
-  const count = recipe.coverage.filter(item => item.present).length;
-  return `<p class="facts"><span>${recipe.minutes}分</span>${recipe.nutrients.kcal == null ? '' : `<span>1人分 ${Math.round(recipe.nutrients.kcal)}kcal</span>`}
-    <span>材料 ${recipe.coverage.length}つ中${count}つあり</span></p>
-    <p class="flags">${recipe.coverage.some(item => item.soon) ? '<span>早めに使いたい食材</span>' : ''}
-    ${recipe.coverage.some(item => item.thaw) ? `<span>${icon('snowflake')}解凍が必要</span>` : ''}</p>`;
+  return `<p class="facts"><span>${recipe.minutes}分</span>${recipe.nutrients.kcal == null ? '' :
+    `<span>1人分 ${Math.round(recipe.nutrients.kcal)}kcal</span>`}
+    ${recipe.coverage.some(item => item.thaw) ? `<span>${icon('snowflake')} 解凍が必要</span>` : ''}</p>`;
+}
+
+function menuChoices() {
+  const cookedAt = Object.fromEntries([...cooked].map(([id, detail]) => [id, detail.cooked_at]));
+  return recommendations(recipes, getState(), catalog, master, today(), { cookedAt });
+}
+
+function ingredientStrip(recipe) {
+  const available = recipe.using.filter(item => item.enough);
+  return available.length ? `<ul class="ingredient-strip plain" aria-label="使える食材">
+    ${available.map(item => `<li>${ingredientArt(item)}<small>${e(named(item.key))}</small></li>`).join('')}</ul>` : '';
+}
+
+function expiryText(days) {
+  if (days == null) return '<span class="muted">要確認</span>';
+  if (days < 0) return '<span class="urgent">期限切れ（目安）</span>';
+  return `<span class="${days === 0 ? 'urgent' : days <= 3 ? 'due-soon' : ''}">${days === 0 ? '今日まで' : `あと${days}日`}</span>`;
+}
+
+function expiryHints(recipe) {
+  const urgent = recipe.using.filter(item => item.soon);
+  return urgent.length ? `<div class="recipe-expiry"><p>期限が近い食材</p><ul class="plain">${urgent.map(item => {
+    const days = remainingDays(item.expiry, today());
+    return `<li><span>${e(named(item.key))}</span> ${expiryText(days)}</li>`;
+  }).join('')}</ul></div>` : '';
+}
+
+function recipeSuggestion(recipe, featured = false) {
+  const missing = recipe.missing[0];
+  const missingLabel = missing && (missing.present ? named(missing.key) + 'がもう少しあれば' : named(missing.key) + 'があれば');
+  return `<a class="${featured ? 'hero surface fridge-hero' : 'list-row fridge-recipe'}" href="#menu/${recipe.id}">
+    <div class="recipe-suggestion">
+      ${ingredientStrip(recipe)}
+      ${featured ? `<h3>${e(recipe.name)}</h3>` : `<strong>${e(recipe.name)}</strong>`}
+      ${missing ? `<span class="one-missing">${icon('plus')}${ingredientArt(missing)}<span>${e(missingLabel)}</span></span>` : ''}
+      ${expiryHints(recipe)}${mealFacts(recipe)}
+    </div>
+    ${featured ? `<div class="fridge-photo" data-meal-id="${recipe.id}">
+      <img class="meal-photo" alt="${e(recipe.name)}の写真" hidden></div>` : ''}
+    ${icon('chevron-right')}</a>`;
+}
+
+function recipeSuggestions(items) {
+  return `<ul class="surface plain">${items.map(recipe => `<li>${recipeSuggestion(recipe)}</li>`).join('')}</ul>`;
 }
 
 function menuScreen() {
-  const result = recommendations(recipes, getState(), catalog, master, today(), filters);
+  const result = menuChoices();
   const current = result.recipes.find(recipe => String(recipe.id) === selection());
   if (current) return recipeScreen(current);
-  const [first, ...others] = result.recipes;
-  return title('献立') + '<div id="receipt-notice" aria-live="polite">' + receiptsNotice() + '</div>' + onboarding() +
-    `<label class="toggle-row surface"><span>今ある材料で作れる</span><input type="checkbox" role="switch" name="menu-stock" ${filters.inStock ? 'checked' : ''}></label>` +
-    (result.uncertain.length ? empty('照合できないアレルギーがあるため、献立を表示できません。',
+  const [first, ...others] = result.recipes.filter(recipe => recipe.missing.length === 0);
+  const near = result.hasStock ? result.recipes.filter(recipe => recipe.missing.length === 1) : [];
+  return title('献立') + `<section class="screen-section fridge-menu" aria-labelledby="ready-heading">
+    <h2 id="ready-heading">今あるもので作れる（${first ? others.length + 1 : 0}品）</h2>
+    <div id="receipt-notice" aria-live="polite">${receiptsNotice()}</div>
+    ${result.uncertain.length ? empty('照合できないアレルギーがあるため、献立を表示できません。',
       '<a class="button" href="#settings/family">家族の登録内容を確認</a>') :
-      !first ? empty('条件に合う献立がありません。') :
-      `<section aria-label="今日の1品"><a class="hero surface" href="#menu/${first.id}">
-        ${mealArt(first)}
-        <div class="hero-copy"><span class="muted">今日の1品</span>
-          <h2>${e(first.name)}</h2>${mealFacts(first)}</div>${icon('chevron-right')}</a></section>
-      ${others.length ? `<section class="screen-section"><h2>ほかの候補</h2><ul class="surface plain">
-        ${others.map(recipe => `<li><a class="list-row recipe-row" href="#menu/${recipe.id}">
-          ${art(currentRule({key: recipe.ingredients[0].key}).art)}
-          <div><strong>${e(recipe.name)}</strong>${mealFacts(recipe)}</div>${icon('chevron-right')}</a></li>`).join('')}</ul></section>` : ''}`);
+    first ? recipeSuggestion(first, true) + (others.length ? recipeSuggestions(others) : '') :
+      `<div class="surface menu-empty"><p>レシートを撮ると、作れる料理が出ます</p>
+        <button class="primary" type="button" data-action="take-photo">${icon('camera')} レシートを撮る</button></div>`}
+    </section>${near.length ? `<section class="screen-section"><h2>あと1つあれば作れる</h2>${recipeSuggestions(near)}</section>` : ''}
+    ${onboarding()}`;
+}
+
+function stockRecipes(item) {
+  const key = item.key || ingredientKey(item.name, catalog);
+  const suggestions = menuChoices().recipes.filter(recipe => recipe.missing.length <= 1 &&
+    recipe.using.some(ingredient => ingredient.key === key && ingredient.enough));
+  const groups = [
+    ['作れる', suggestions.filter(recipe => recipe.missing.length === 0)],
+    ['あと1つ', suggestions.filter(recipe => recipe.missing.length === 1)],
+  ];
+  return `<section class="screen-section stock-recipes"><h2>この食材で作れる料理</h2>
+    ${suggestions.length ? groups.map(([label, items]) => items.length ?
+      `<h3>${label}</h3>${recipeSuggestions(items)}` : '').join('') :
+      '<p class="muted">該当する料理はありません。</p>'}</section>`;
 }
 
 function nutrientSection(recipe) {
@@ -440,17 +501,24 @@ function nutrientSection(recipe) {
   const ref = member && adultReference(member);
   const ratios = { protein: ref?.protein, fat: 20, carbs: 50 };
   const kcal = recipe.nutrients.kcal == null ? null : Math.round(recipe.nutrients.kcal);
-  return `<section class="screen-section"><h2>栄養</h2><div class="surface nutrition">
-    <p class="reading meal-energy"><small>この料理</small> ${kcal ?? '—'}<small>kcal</small></p>
-    ${ref ? `<p>1日の目安 ${ref.kcal.toLocaleString('ja-JP')}kcal${kcal == null ? '' : `（${Math.round(kcal / ref.kcal * 100)}%）`}</p>` : ''}
-    <dl>${Object.keys(ratios).map(key => {
+  return `<section class="screen-section"><h2>栄養（1人分）</h2><div class="surface nutrition">
+    <p class="reading meal-energy"><small>1人分</small> ${kcal ?? '—'}${kcal == null ? '' : '<small>kcal</small>'}</p>
+    ${ref ? `<p class="nutrition-reference">1日の目安 ${ref.kcal.toLocaleString('ja-JP')} kcal${kcal == null ? '' : `（${Math.round(kcal / ref.kcal * 100)}%）`}</p>
+    <p class="muted nutrition-columns">料理1人分 / 1日の目安</p>` : ''}
+    <dl class="nutrition-list">${['protein','fat','carbs','fiber','saltEquivalent'].map(key => {
+      const [label, unit] = NUTRIENTS[key];
       const actual = recipe.nutrients[key];
-      const target = ref && Math.round(ref.kcal * ratios[key] / 100 / (key === 'fat' ? 9 : 4));
-      return `<div class="nutrient"><div><dt>${NUTRIENTS[key][0]}</dt><dd>${actual == null ? '—' : decimal(actual)}${target ? ' / ' + target : ''} g</dd></div>
-      ${target && actual != null ? `<progress aria-label="${NUTRIENTS[key][0]}の1日の参考値に対する割合" value="${actual}" max="${target}"></progress>` : ''}</div>`;
+      const target = ref && Object.hasOwn(ratios, key) ? Math.round(ref.kcal * ratios[key] / 100 / (key === 'fat' ? 9 : 4)) : null;
+      const amount = actual == null ? '—' : `${decimal(actual)}${target ? ' / ' + target : ''} ${unit}`;
+      return `<div class="nutrient"><div><dt>${label}</dt><dd>${amount}</dd></div>
+      ${target && actual != null ? `<progress aria-label="${label}の1日の目安に対する割合" value="${actual}" max="${target}"></progress>` : ''}</div>`;
     }).join('')}</dl>
-    <details>${sectionRow('その他の栄養素')}<dl>${['folate','iron','fiber'].map(key => `<div class="inline">
-      <dt>${NUTRIENTS[key][0]}</dt><dd>${recipe.nutrients[key] == null ? '—' : decimal(recipe.nutrients[key])} ${NUTRIENTS[key][1]}</dd></div>`).join('')}</dl></details>
+    <details>${sectionRow('ほかの栄養')}<dl>${['folate','iron','calcium'].map(key => {
+      const [label, unit] = NUTRIENTS[key];
+      const actual = recipe.nutrients[key];
+      return `<div class="inline"><dt>${label}</dt><dd>${actual == null ? '—' : `${decimal(actual)} ${unit}`}</dd></div>`;
+    }).join('')}</dl></details>
+    <p class="muted">出典：日本食品標準成分表（八訂）増補2023年</p>
     </div></section>`;
 }
 
@@ -471,16 +539,30 @@ function recipeScreen(recipe) {
 
 function settingsScreen() {
   if (selection() === 'family') return familyScreen();
+  if (selection() === 'staples') return staplesScreen();
   if (cloud && selection() === 'members') return accountUi.members(members, selectedMember);
   if (cloud && selection() === 'invite') return accountUi.invite(issuedInvite, issuedInvite && inviteLink(issuedInvite.code));
   if (cloud && selection() === 'account') return accountUi.account(account?.email);
   return title('設定') + `<section class="surface">
     ${cloud ? `<p class="list-row"><span>家族の名前</span><small>${e(home.name)}</small></p>` : ''}
     <a class="list-row" href="#settings/family">${icon('users')}<span>家族</span>${icon('chevron-right')}</a>
+    <a class="list-row" href="#settings/staples"><span>いつもある調味料</span>${icon('chevron-right')}</a>
     ${cloud ? `<a class="list-row" href="#settings/account"><span>アカウント</span>${icon('chevron-right')}</a>
     <a class="list-row" href="#settings/invite"><span>家族を招待</span>${icon('chevron-right')}</a>
     <button class="list-row" type="button" data-action="logout">ログアウト</button>` : ''}
     </section>`;
+}
+
+function staplesScreen() {
+  const toCheck = new Set(getState().staplesToCheck ?? []);
+  return `<a class="back" href="#settings">${icon('chevron-left')}設定</a>` + title('いつもある調味料') +
+    `<form class="surface settings-form" data-form="staples">
+      ${Object.entries(PANTRY_STAPLES).map(([key, label]) => `<label class="list-row staple-row">
+      <span>${e(label)}</span><input type="checkbox" name="staple" value="${e(key)}" ${toCheck.has(key) ? '' : 'checked'}>
+      <span class="staple-check" aria-hidden="true"></span></label>`).join('')}
+      <p class="muted staples-note">選んだ調味料は、冷蔵庫に登録がなくても使えるものとして扱います。</p>
+      <div class="actions"><button class="primary">保存する</button></div>
+    </form>`;
 }
 
 function familyScreen() {
@@ -537,14 +619,6 @@ function profileForm(person) {
     <div class="actions"><button class="primary">保存する</button><button type="button" class="quiet" data-action="cancel-person">キャンセル</button></div></form>`;
 }
 
-function expiryLabel(item) {
-  const days = remainingDays(item.expiry, today());
-  if (days == null) return '<span class="muted">要確認</span>';
-  if (days < 0) return '<span class="urgent">期限切れ（目安）</span>';
-  if (days === 0) return '<span class="urgent">今日まで</span>';
-  return `<span ${days <= 2 ? 'class="due-soon"' : ''}>あと<b>${days}</b>日</span>`;
-}
-
 function tileAmount(item) {
   const rule = currentRule(item).id;
   const packageUnit = /パック|ﾊﾟｯｸ/.test(item.name);
@@ -568,7 +642,7 @@ function stockScreen() {
     `<button type="button" data-action="storage-tab" data-id="${key}" aria-pressed="${storageTab === key}">${label}</button>`).join('')}</div>
     ${items.length ? `<p class="expiry-caption">賞味期限（目安）</p><ul class="stock-grid plain">${items.map(item =>
       `<li><button class="stock-tile" data-action="open-stock" data-id="${e(item.id)}">
-      <small class="tile-date">${expiryLabel(item)}</small>${art(currentRule(item).art)}
+      <small class="tile-date">${expiryText(remainingDays(item.expiry, today()))}</small>${ingredientArt(item)}
       <strong>${e(item.name)}</strong><small>${e(tileAmount(item))}</small>
       </button></li>`).join('')}</ul>` : empty(places[storageTab] + 'の食材はまだありません。')}
     <p class="muted keep-note">商品に記載された期限と保存方法を優先してください。</p>
@@ -580,14 +654,15 @@ function stockSheet(current) {
   const actions = current && stockMode === 'actions';
   const canFreeze = current && itemPlace(current) !== 'frozen' && !rule.avoidFreeze &&
     !(current.expiry && current.expiry < today());
-  return `<dialog class="sheet" aria-labelledby="stock-sheet-title"><div class="sheet-head">
+  return `<dialog class="sheet stock-sheet" aria-labelledby="stock-sheet-title"><div class="sheet-head">
     <h2 id="stock-sheet-title">${e(current?.name || '食材を追加')}</h2>
     <button class="icon-button" type="button" aria-label="閉じる" data-action="cancel-stock">${icon('x')}</button></div>
+    <div class="stock-sheet-body">
     ${actions ? `<div class="surface"><p class="list-row"><span>賞味期限（目安）</span><span>${e(current.expiry || '要確認')}</span></p>
       <button class="list-row" data-action="edit-stock">量を直す${icon('chevron-right')}</button>
       ${canFreeze ? `<button class="list-row" data-action="freeze-stock">${icon('snowflake')}<span>冷凍した</span></button>` : ''}
       <button class="list-row" data-action="finish-stock">使い切った${icon('check')}</button>
-      ${rule.note ? `<p class="muted list-row">${e(rule.note)}</p>` : ''}</div>` :
+      ${rule.note ? `<p class="muted list-row">${e(rule.note)}</p>` : ''}</div>${stockRecipes(current)}` :
       `<form class="surface settings-form" data-form="stock" data-manual-expiry="${Boolean(current?.expiry)}">
       ${field('食材名', input('name', current?.name, 'required maxlength="100"'))}
       ${field('食材の種類', select('key', ingredientOptions(), current?.key))}
@@ -597,7 +672,7 @@ function stockSheet(current) {
       ${field('量（g）', input('grams', current?.grams, 'type="number" min="0" max="999999" step="0.1"'))}
       ${field('賞味期限（目安）', input('expiry', current?.expiry, 'type="date"'))}
       <div class="actions"><button class="primary">保存する</button></div></form>`}
-    </dialog>`;
+    </div></dialog>`;
 }
 
 function receiptScreen() {
@@ -948,7 +1023,7 @@ app.addEventListener('click', event => {
       storageTab = 'frozen';
       return updateStock(stockId, () => frozen);
     },
-    'take-photo': () => camera.click(),
+    'take-photo': () => { if (path() !== 'receipt') go('receipt'); camera.click(); },
     choose: () => choose(button),
     manual: () => openDraft(),
     'add-line': () => {
@@ -1114,7 +1189,6 @@ app.addEventListener('change', event => {
     return;
   }
   const { name, value } = target;
-  if (name === 'menu-stock') { filters.inStock = target.checked; render(); return; }
   const stockForm = target.closest('form[data-form="stock"]');
   if (stockForm && ['storage','name','key','boughtOn'].includes(name)) updateStockEstimate(stockForm, name);
   if (!target.closest('form[data-form="receipt"]') || !draft) return;
@@ -1309,6 +1383,11 @@ app.addEventListener('submit', event => {
       draft = null;
       go('stock');
       alertUser('冷蔵庫と家計簿に保存しました。');
+    } else if (action === 'staples') {
+      const selected = new Set(fields.getAll('staple'));
+      const staplesToCheck = Object.keys(PANTRY_STAPLES).filter(key => !selected.has(key));
+      await save({ ...getState(), staplesToCheck });
+      alertUser('いつもある調味料を保存しました。');
     } else if (action === 'meals') {
       await save({ ...getState(), meals: { ...getState().meals, [month]: Number(value('count')) } });
       alertUser('食事回数を保存しました。');
@@ -1334,7 +1413,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 try {
-  [catalog, master, recipes, shelf] = await Promise.all(['ingredients', 'foods', 'recipes', 'shelf-life'].map(async file => {
+  [catalog, master, recipes, shelf, assetSources] = await Promise.all(['ingredients', 'foods', 'recipes', 'shelf-life', 'asset-sources'].map(async file => {
     const response = await fetch(new URL('./data/' + file + '.json', import.meta.url));
     if (!response.ok) throw new Error('データを読み取れませんでした。');
     return response.json();

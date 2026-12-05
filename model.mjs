@@ -1,5 +1,5 @@
-export const GOALS = { weight: 'ダイエット', pcos: 'PCOSの妊活', strength: '筋力アップ',
-  balanced: '健康管理', budget: '節約' };
+export const GOALS = { weight: 'ダイエット', pcos: '妊活', strength: '筋力アップ',
+  balanced: '健康維持', budget: '節約' };
 export const NUTRIENTS = { kcal: ['エネルギー', 'kcal'], protein: ['たんぱく質', 'g'],
   fat: ['脂質', 'g'], carbs: ['炭水化物', 'g'], folate: ['葉酸', 'µg'],
   iron: ['鉄', 'mg'], fiber: ['食物繊維', 'g'] };
@@ -91,8 +91,11 @@ export function recommendations(recipes, state, catalog, master, today, options)
     const scale = (people.length || recipe.servings) / recipe.servings;
     const coverage = recipe.ingredients.map(({ key, grams }) => {
       const stores = stock.filter(item => item.key === key);
+      const unfrozen = stores.filter(item => item.storage !== 'frozen');
       return { key, grams: grams * scale, present: stores.length > 0,
         enough: stores.reduce((sum, item) => sum + (Number(item.grams) || 0), 0) >= grams * scale,
+        thaw: stores.some(item => item.storage === 'frozen') &&
+          unfrozen.reduce((sum, item) => sum + (Number(item.grams) || 0), 0) < grams * scale,
         soon: stores.some(item => item.expiry && item.expiry <= by) };
     });
     if (options.inStock && !coverage.every(item => item.enough)) return [];
@@ -151,10 +154,17 @@ export function registerReceipt(state, receipt) {
   const food = receipt.items.filter(item => item.category === 'food').reduce((sum, item) => sum + item.amount, 0)
     + receipt.foodAdjustment;
   const other = receipt.total - food;
-  if (!Number.isInteger(food) || food < 0 || other < 0) throw new Error('食費とその他の配分を見直してください。');
+  if (!Number.isInteger(food) || food < 0 || other < 0) throw new Error('食費と日用品の配分を見直してください。');
   const stock = receipt.items.filter(item => item.category === 'food' && item.quantity > 0 && item.amount >= 0)
-    .map((item, index) => ({ id: receipt.id + '-' + index, name: item.name, key: item.key,
-      quantity: item.quantity, grams: item.grams, expiry: item.expiry }));
+    .map((item, index) => {
+      const eggs = item.shelfId === 'egg' ? normalized(item.printedName || item.name).match(/([1-9]\d{0,2})個/) : null;
+      return { id: receipt.id + '-' + index, name: item.name, key: item.key,
+        quantity: item.quantity, grams: item.grams, expiry: item.expiry,
+        ...(item.shelfId === 'egg' ? { eggPack: true, eggsPerPack: eggs ? Number(eggs[1]) : null } : {}),
+        ...(item.storage ? { boughtOn: receipt.date, storage: item.storage } : {}),
+        ...(item.frozenOn ? { frozenOn: item.frozenOn } : {}),
+        ...(item.shelfId ? { shelfId: item.shelfId } : {}) };
+    });
   const receiptAliases = { ...state.receiptAliases };
   for (const item of receipt.items) {
     if (item.category !== 'food' || item.amount < 0 || !item.key || (!item.printedName && !item.jan)) continue;

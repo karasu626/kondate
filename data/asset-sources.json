@@ -1,0 +1,18 @@
+{
+  "lineIcons": {
+    "name": "Lucide",
+    "license": "ISC",
+    "url": "https://github.com/lucide-icons/lucide/tree/2f44fd7ca3943a86f73de4416ab316c8261eb232/icons",
+    "notice": "icons/LICENSE"
+  },
+  "foodIllustrations": {
+    "name": "Microsoft Fluent Emoji (Flat)",
+    "license": "MIT",
+    "url": "https://github.com/microsoft/fluentui-emoji/tree/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets",
+    "notice": "art/LICENSE"
+  },
+  "tofuIllustration": {
+    "name": "Original illustration",
+    "path": "art/tofu.svg"
+  }
+}

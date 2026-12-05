@@ -1,0 +1,745 @@
+{
+  "note": "家庭での使い切りの目安。null は要確認。商品表示を優先。範囲は短い側を採用。",
+  "rows": [
+    {
+      "id": "chicken",
+      "label": "鶏むね・もも肉",
+      "art": "poultry",
+      "keys": [
+        "chicken",
+        "thigh"
+      ],
+      "names": [],
+      "days": {
+        "cold": 2,
+        "frozen": 14,
+        "room": null
+      },
+      "sources": [
+        "https://ajmic.or.jp/shouhisha/pdf/2023/shokuiku_qa_2023.pdf#page=17",
+        "https://www.asahi-kasei.co.jp/saran/preservation/meat/"
+      ],
+      "note": "小分けして冷凍。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "pork",
+      "label": "豚肉（薄切り・切り身）",
+      "art": "meat",
+      "keys": [
+        "pork"
+      ],
+      "names": [
+        "豚こま",
+        "豚バラ",
+        "豚ロース",
+        "豚肉スライス"
+      ],
+      "days": {
+        "cold": 2,
+        "frozen": 14,
+        "room": null
+      },
+      "sources": [
+        "https://ajmic.or.jp/shouhisha/pdf/2023/shokuiku_qa_2023.pdf#page=17",
+        "https://www.asahi-kasei.co.jp/saran/preservation/meat/"
+      ],
+      "note": "",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "porkBlock",
+      "label": "豚肉（かたまり）",
+      "art": "meat",
+      "keys": [],
+      "names": [
+        "豚ブロック",
+        "豚肉ブロック",
+        "豚かたまり"
+      ],
+      "days": {
+        "cold": 3,
+        "frozen": 14,
+        "room": null
+      },
+      "sources": [
+        "https://ajmic.or.jp/shouhisha/pdf/2023/shokuiku_qa_2023.pdf#page=17",
+        "https://www.asahi-kasei.co.jp/saran/preservation/meat/"
+      ],
+      "note": "切り分けてから冷凍。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "beef",
+      "label": "牛肉（薄切り・切り身）",
+      "art": "meat",
+      "keys": [],
+      "names": [
+        "牛肉",
+        "牛こま",
+        "牛ロース",
+        "牛薄切り"
+      ],
+      "days": {
+        "cold": 4,
+        "frozen": 14,
+        "room": null
+      },
+      "sources": [
+        "https://ajmic.or.jp/shouhisha/pdf/2023/shokuiku_qa_2023.pdf#page=17",
+        "https://www.asahi-kasei.co.jp/saran/preservation/meat/"
+      ],
+      "note": "",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "beefBlock",
+      "label": "牛肉（かたまり）",
+      "art": "meat",
+      "keys": [],
+      "names": [
+        "牛ブロック",
+        "牛肉ブロック",
+        "牛かたまり"
+      ],
+      "days": {
+        "cold": 5,
+        "frozen": 14,
+        "room": null
+      },
+      "sources": [
+        "https://ajmic.or.jp/shouhisha/pdf/2023/shokuiku_qa_2023.pdf#page=17",
+        "https://www.asahi-kasei.co.jp/saran/preservation/meat/"
+      ],
+      "note": "切り分けてから冷凍。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "mince",
+      "label": "ひき肉",
+      "art": "meat",
+      "keys": [],
+      "names": [
+        "ひき肉",
+        "挽肉",
+        "挽き肉",
+        "ミンチ"
+      ],
+      "days": {
+        "cold": 0,
+        "frozen": 14,
+        "room": null
+      },
+      "sources": [
+        "https://ajmic.or.jp/shouhisha/pdf/2023/shokuiku_qa_2023.pdf#page=17",
+        "https://kurelife.jp/media/keep/minced-meat/"
+      ],
+      "note": "冷蔵は購入日中。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "sashimi",
+      "label": "刺身",
+      "art": "fish",
+      "keys": [],
+      "names": [
+        "刺身",
+        "さしみ",
+        "刺し身"
+      ],
+      "days": {
+        "cold": 0,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.nissui.co.jp/recipe/fish-kitchen/technique/t00011/index.html",
+        "https://www.fsc.go.jp/fsciis/attachedFile/download?fileId=310&retrievalId=kai20230320so1#page=32"
+      ],
+      "note": "消費期限を優先。家庭冷凍後の生食を想定しない。",
+      "avoidFreeze": true,
+      "default": "cold"
+    },
+    {
+      "id": "fish",
+      "label": "魚の切り身",
+      "art": "fish",
+      "keys": [
+        "salmon",
+        "mackerel"
+      ],
+      "names": [
+        "切り身",
+        "生鮭",
+        "生さば"
+      ],
+      "days": {
+        "cold": 0,
+        "frozen": 14,
+        "room": null
+      },
+      "sources": [
+        "https://www.nissui.co.jp/recipe/fish-kitchen/technique/t00011/index.html",
+        "https://www.nichireifoods.co.jp/media/3691/",
+        "https://www.city.higashihiroshima.lg.jp/soshiki/seikatsukankyo/14/syouhiseikatu/37555.html"
+      ],
+      "note": "水気を拭き、小分けに。解凍品は再冷凍しない。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "shrimp",
+      "label": "えび",
+      "art": "shrimp",
+      "keys": [
+        "shrimp"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.nissui.co.jp/recipe/fish-kitchen/knowledge/k00005/index.html"
+      ],
+      "note": "生は頭・背わたを取って水気を拭き、包んで冷蔵し早めに使う。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "greens",
+      "label": "小松菜",
+      "art": "leaf",
+      "keys": [
+        "komatsuna"
+      ],
+      "names": [
+        "小松菜"
+      ],
+      "days": {
+        "cold": 3,
+        "frozen": 21,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/keikaku/syokubunka/culture/wagohan/articles/2203/spe7_03.html",
+        "https://www.city.meguro.tokyo.jp/recycle/kurashi/gomi/hozonhouhou.html"
+      ],
+      "note": "ほうれん草などは下ゆでしてから冷凍。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "spinach",
+      "label": "ほうれん草",
+      "art": "leaf",
+      "keys": [
+        "spinach"
+      ],
+      "names": [
+        "ほうれん草"
+      ],
+      "days": {
+        "cold": 7,
+        "frozen": 21,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/keikaku/syokubunka/culture/wagohan/articles/2203/spe7_03.html",
+        "https://www.city.meguro.tokyo.jp/recycle/kurashi/gomi/hozonhouhou.html",
+        "https://www.kewpie.co.jp/recipes/knowledge/article/31/"
+      ],
+      "note": "冷蔵はペーパーで包んで袋に入れ、立てて保存。冷凍は下ゆでして加熱調理用に。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "salad",
+      "label": "レタスなど生食用の葉物",
+      "art": "leaf",
+      "keys": [],
+      "names": [
+        "レタス"
+      ],
+      "days": {
+        "cold": 14,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.city.mito.lg.jp/site/gomi/91226.html",
+        "https://www.maff.go.jp/j/keikaku/syokubunka/culture/wagohan/articles/2203/spe7_03.html"
+      ],
+      "note": "丸ごと、芯に湿らせたペーパーを入れ野菜室へ。生食用のため冷凍は不向き。",
+      "avoidFreeze": true,
+      "default": "cold"
+    },
+    {
+      "id": "cabbage",
+      "label": "キャベツ・白菜",
+      "art": "leaf",
+      "keys": [
+        "cabbage"
+      ],
+      "names": [
+        "白菜"
+      ],
+      "days": {
+        "cold": 14,
+        "frozen": 21,
+        "room": null
+      },
+      "sources": [
+        "https://www.city.mito.lg.jp/site/gomi/91226.html",
+        "https://www.maff.go.jp/j/keikaku/syokubunka/culture/wagohan/articles/2203/spe7_03.html"
+      ],
+      "note": "冷蔵は丸ごと。芯に湿らせたペーパーを詰めて袋に入れて保存。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "broccoli",
+      "label": "ブロッコリー",
+      "art": "broccoli",
+      "keys": [
+        "broccoli"
+      ],
+      "names": [],
+      "days": {
+        "cold": 2,
+        "frozen": 21,
+        "room": null
+      },
+      "sources": [
+        "https://www.kagome.co.jp/vegeday/store/202312/13177/",
+        "https://www.maff.go.jp/j/keikaku/syokubunka/culture/wagohan/articles/2203/spe7_03.html"
+      ],
+      "note": "冷凍は下ゆでしてから。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "carrot",
+      "label": "にんじん",
+      "art": "root",
+      "keys": [
+        "carrot"
+      ],
+      "names": [],
+      "days": {
+        "cold": 14,
+        "frozen": 21,
+        "room": null
+      },
+      "sources": [
+        "https://www.city.mito.lg.jp/site/gomi/91226.html",
+        "https://www.maff.go.jp/j/keikaku/syokubunka/culture/wagohan/articles/2203/spe7_03.html"
+      ],
+      "note": "冷蔵は水気を拭き野菜室へ。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "root",
+      "label": "大根",
+      "art": "root",
+      "keys": [
+        "daikon"
+      ],
+      "names": [
+        "大根"
+      ],
+      "days": {
+        "cold": 10,
+        "frozen": 21,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/keikaku/syokubunka/culture/wagohan/articles/2203/spe7_03.html",
+        "https://www.city.mito.lg.jp/site/gomi/91226.html",
+        "https://www.city.meguro.tokyo.jp/recycle/kurashi/gomi/hozonhouhou.html"
+      ],
+      "note": "切って加熱調理用に冷凍。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "burdock",
+      "label": "ごぼう",
+      "art": "root",
+      "keys": [],
+      "names": [
+        "ごぼう"
+      ],
+      "days": {
+        "cold": 7,
+        "frozen": 30,
+        "room": 10
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/keikaku/syokubunka/culture/wagohan/articles/2203/spe7_03.html",
+        "https://www.city.mito.lg.jp/site/gomi/91226.html",
+        "https://www.city.meguro.tokyo.jp/recycle/kurashi/gomi/hozonhouhou.html"
+      ],
+      "note": "常温は泥付き。冷凍は切ってあく抜きしてから。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "potato",
+      "label": "じゃがいも",
+      "art": "potato",
+      "keys": [
+        "potato"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": 21,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/keikaku/syokubunka/culture/wagohan/articles/2203/spe7_03.html",
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/naturaltoxin/potato.html"
+      ],
+      "note": "常温は冷暗所で長期保存を避ける。冷凍は加熱調理用。",
+      "avoidFreeze": false,
+      "default": "room"
+    },
+    {
+      "id": "onion",
+      "label": "玉ねぎ",
+      "art": "onion",
+      "keys": [
+        "onion"
+      ],
+      "names": [],
+      "days": {
+        "cold": 5,
+        "frozen": 21,
+        "room": 30
+      },
+      "sources": [
+        "https://www.city.mito.lg.jp/site/gomi/91226.html",
+        "https://www.maff.go.jp/j/keikaku/syokubunka/culture/wagohan/articles/2203/spe7_03.html"
+      ],
+      "note": "常温は丸ごとで風通しのよい冷暗所。切ったものは冷蔵で5日。",
+      "avoidFreeze": false,
+      "default": "room"
+    },
+    {
+      "id": "tomato",
+      "label": "トマト",
+      "art": "fruit",
+      "keys": [
+        "tomato"
+      ],
+      "names": [
+        "ミニトマト"
+      ],
+      "days": {
+        "cold": 7,
+        "frozen": 21,
+        "room": null
+      },
+      "sources": [
+        "https://www.city.mito.lg.jp/site/gomi/91226.html",
+        "https://www.maff.go.jp/j/keikaku/syokubunka/culture/wagohan/articles/2203/spe7_03.html"
+      ],
+      "note": "冷蔵は野菜室。冷凍は加熱調理用。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "cucumber",
+      "label": "きゅうり",
+      "art": "fruit",
+      "keys": [
+        "cucumber"
+      ],
+      "names": [],
+      "days": {
+        "cold": 10,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.city.mito.lg.jp/site/gomi/91226.html",
+        "https://www.maff.go.jp/j/keikaku/syokubunka/culture/wagohan/articles/2203/spe7_03.html"
+      ],
+      "note": "冷蔵は水分を拭き、包んで野菜室へ。",
+      "avoidFreeze": true,
+      "default": "cold"
+    },
+    {
+      "id": "mushroom",
+      "label": "きのこ",
+      "art": "mushroom",
+      "keys": [
+        "shiitake",
+        "shimeji"
+      ],
+      "names": [
+        "きのこ",
+        "しめじ",
+        "しいたけ",
+        "えのき",
+        "舞茸",
+        "まいたけ"
+      ],
+      "days": {
+        "cold": 3,
+        "frozen": 21,
+        "room": null
+      },
+      "sources": [
+        "https://www.nichireifoods.co.jp/media/4796/",
+        "https://www.maff.go.jp/j/keikaku/syokubunka/culture/wagohan/articles/2203/spe7_03.html",
+        "https://www.hokto-kinoko.co.jp/soudanshitsu/faq/"
+      ],
+      "note": "石づきを取り除き、小分け。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "dairy",
+      "label": "牛乳・ヨーグルト",
+      "art": "dairy",
+      "keys": [
+        "milk",
+        "yogurt"
+      ],
+      "names": [],
+      "days": {
+        "cold": 2,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.caa.go.jp/policies/policy/consumer_policy/information/food_loss/pamphlet/assets/2022_guide_book_7mb_230302_01.pdf#page=67",
+        "https://faq.morinagamilk.co.jp/faq_detail.html?category=503&id=9&page=1",
+        "https://www.pref.fukuoka.lg.jp/uploaded/attachment/160903.pdf#page=19"
+      ],
+      "note": "購入日に開封した場合の冷蔵目安。未開封は商品表示を優先。",
+      "avoidFreeze": true,
+      "default": "cold"
+    },
+    {
+      "id": "egg",
+      "label": "殻付き卵",
+      "art": "egg",
+      "keys": [
+        "egg"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.foodsafety.gov/food-safety-charts/cold-food-storage-charts",
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "パックの期限を優先。殻付きのまま冷凍しない。",
+      "avoidFreeze": true,
+      "default": "cold"
+    },
+    {
+      "id": "tofu",
+      "label": "豆腐",
+      "art": "tofu",
+      "keys": [
+        "tofu",
+        "silken"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.caa.go.jp/policies/policy/consumer_policy/information/food_loss/pamphlet/assets/2022_guide_book_7mb_230302_01.pdf#page=67",
+        "https://www.takanofoods.co.jp/contact/faq/purpose/preservation.html"
+      ],
+      "note": "商品表示を優先。開封後は早めに。",
+      "avoidFreeze": true,
+      "default": "cold"
+    },
+    {
+      "id": "natto",
+      "label": "納豆",
+      "art": "bean",
+      "keys": [
+        "natto"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.takanofoods.co.jp/contact/faq/product/natto_2.html"
+      ],
+      "note": "商品表示を優先。冷凍できるが、メーカーは一律の日数を示していない。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "processed",
+      "label": "ハム・ソーセージ",
+      "art": "meat",
+      "keys": [],
+      "names": [
+        "ハム",
+        "ウインナー",
+        "ウィンナー",
+        "ソーセージ",
+        "ベーコン"
+      ],
+      "days": {
+        "cold": 2,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.foodsafety.gov/food-safety-charts/cold-food-storage-charts",
+        "https://www.itoham.co.jp/Portals/0/campaign/gift26winter/qa/index.html"
+      ],
+      "note": "購入日に開封した場合の冷蔵目安。未開封は商品表示を優先。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "cooked",
+      "label": "炊いたごはん",
+      "art": "grain",
+      "keys": [
+        "rice"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": 14,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/pr/aff/2011/spe1_04.html"
+      ],
+      "note": "炊き上がったら小分けし、冷まして早めに冷凍。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "dry",
+      "label": "乾物・未開封の缶詰",
+      "art": "pantry",
+      "keys": [
+        "oats",
+        "tuna",
+        "salt",
+        "sugar",
+        "starch"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "表示の保存方法・期限を確認。開封後は対象外。",
+      "avoidFreeze": false,
+      "default": "room"
+    },
+    {
+      "id": "riceGrain",
+      "label": "精米",
+      "art": "grain",
+      "keys": [
+        "uncookedRice"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/heya/kodomo_sodan/0006/01.html"
+      ],
+      "note": "精米日と商品表示を確認。",
+      "avoidFreeze": false,
+      "default": "room"
+    },
+    {
+      "id": "beans",
+      "label": "大豆の水煮",
+      "art": "bean",
+      "keys": [
+        "soybean"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "商品表示を確認。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "sprouts",
+      "label": "もやし",
+      "art": "leaf",
+      "keys": [
+        "sprouts"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "商品表示を確認。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "other",
+      "label": "種類が分からない食材",
+      "art": "pantry",
+      "keys": [],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "商品表示や保存方法を確認。",
+      "avoidFreeze": false,
+      "default": "cold"
+    }
+  ]
+}

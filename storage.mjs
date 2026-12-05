@@ -2,6 +2,8 @@ import { emptyState } from './model.mjs';
 
 const key = 'kondate.local.v1';
 const authKey = 'kondate.auth.v1';
+const photoBucket = '/storage/v1/object/kondate-meal-photos';
+const photoDownload = '/storage/v1/object/authenticated/kondate-meal-photos/';
 
 export class Local {
   mode = 'local';
@@ -36,10 +38,10 @@ export class Supabase {
     this.session = saved?.url === this.url ? saved.session : null;
   }
 
-  async request(path, { method = 'GET', value, authenticated = true, binary } = {}) {
-    if (authenticated) await this.refresh();
+  async request(path, { method = 'GET', value, authenticated = true, binary, token, blob = false } = {}) {
+    if (authenticated && !token) await this.refresh();
     const headers = { apikey: this.key };
-    if (authenticated) headers.Authorization = 'Bearer ' + this.session.access_token;
+    if (authenticated) headers.Authorization = 'Bearer ' + (token ?? this.session.access_token);
     if (value !== undefined) headers['Content-Type'] = 'application/json';
     if (binary) headers['Content-Type'] = binary.type;
     const body = binary ?? (value === undefined ? undefined : JSON.stringify(value));
@@ -47,9 +49,12 @@ export class Supabase {
     if (!response.ok) {
       const error = new Error(response.status === 401 ? 'ログイン情報を確認してください。' :
         '保存先と通信できませんでした。');
+      const errorBody = await response.json().catch(() => ({}));
       error.status = response.status;
+      error.code = errorBody.code ?? errorBody.error_code;
       throw error;
     }
+    if (blob) return response.blob();
     const text = await response.text();
     return text ? JSON.parse(text) : null;
   }
@@ -63,6 +68,36 @@ export class Supabase {
     const session = await this.request('/auth/v1/token?grant_type=password',
       { method: 'POST', value: { email, password }, authenticated: false });
     this.storeSession(session);
+  }
+
+  async signup(email, password) {
+    const session = await this.request('/auth/v1/signup',
+      { method: 'POST', value: { email, password }, authenticated: false });
+    if (!session?.access_token) return false;
+    this.storeSession(session);
+    return true;
+  }
+
+  recover(email, redirect) {
+    return this.request('/auth/v1/recover?redirect_to=' + encodeURIComponent(redirect),
+      { method: 'POST', value: { email }, authenticated: false });
+  }
+
+  recoveryUser(token) {
+    return this.request('/auth/v1/user', { token });
+  }
+
+  updateRecoveredPassword(token, password) {
+    return this.request('/auth/v1/user', { method: 'PUT', token, value: { password } });
+  }
+
+  endRecovery(token) {
+    return this.request('/auth/v1/logout?scope=local', { method: 'POST', token });
+  }
+
+  async account() {
+    if (this.session?.user) return this.session.user;
+    return this.request('/auth/v1/user');
   }
 
   async refresh() {
@@ -107,6 +142,27 @@ export class Supabase {
     await this.rpc('create_household', { household_name: name });
     return this.open();
   }
+
+  join(code) { return this.rpc('join_household', { invite_code: code }); }
+  issueInvite() { return this.rpc('issue_household_invite', {}); }
+  members() { return this.rpc('list_household_members', {}); }
+  removeMember(id) { return this.rpc('remove_household_member', { member_id: id }); }
+  memberships() { return this.request('/rest/v1/households?select=id'); }
+  cookedRecipes() { return this.request('/rest/v1/cooked_recipes?select=recipe_id,cooked_at,photo_path'); }
+
+  recordRecipe(id, changed = false, expected = null, next = null) {
+    return this.rpc('record_cooked_recipe', { recipe: id, change_photo: changed,
+      expected_photo: expected, next_photo: next });
+  }
+
+  async uploadPhoto(file) {
+    const path = this.home.id + '/' + crypto.randomUUID() + '.jpg';
+    await this.request(photoBucket + '/' + path, { method: 'POST', binary: file });
+    return path;
+  }
+
+  downloadPhoto(path) { return this.request(photoDownload + path, { blob: true }); }
+  deletePhoto(path) { return this.request(photoBucket, { method: 'DELETE', value: { prefixes: [path] } }); }
 
   async save(state) {
     const revision = await this.rpc('save_household', { expected_revision: this.home.revision, next_state: state });

@@ -1,8 +1,9 @@
 const scope = new URL(self.registration.scope);
 const prefix = 'kondate-shell-' + scope.pathname + ':';
-const version = prefix + '67377c0cd0a0';
-const shell = new Set(['./', './style.css', './app.mjs', './model.mjs', './storage.mjs', './manifest.webmanifest',
-  './icon-192.png', './icon-512.png', './data/ingredients.json', './data/foods.json', './data/recipes.json']
+const version = prefix + '9d1c1257f817';
+const shell = new Set(['./', './style.css', './app.mjs', './model.mjs', './storage.mjs', './shelf.mjs', './photo.mjs', './account.mjs', './manifest.webmanifest',
+  './icon-192.png', './icon-512.png', './data/ingredients.json', './data/foods.json', './data/recipes.json',
+  './data/shelf-life.json', './data/asset-sources.json', "./art/bean.svg", "./art/broccoli.svg", "./art/dairy.svg", "./art/egg.svg", "./art/fish.svg", "./art/fruit.svg", "./art/grain.svg", "./art/leaf.svg", "./art/meat.svg", "./art/mushroom.svg", "./art/onion.svg", "./art/pantry.svg", "./art/potato.svg", "./art/poultry.svg", "./art/root.svg", "./art/shrimp.svg", "./art/tofu.svg", "./icons/camera.svg", "./icons/check.svg", "./icons/chevron-left.svg", "./icons/chevron-right.svg", "./icons/clipboard-list.svg", "./icons/clock.svg", "./icons/plus.svg", "./icons/refrigerator.svg", "./icons/settings.svg", "./icons/snowflake.svg", "./icons/users.svg", "./icons/utensils.svg", "./icons/wallet.svg", "./icons/x.svg"]
   .map(path => new URL(path, scope).href));
 
 self.addEventListener('install', event => {

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' blob:; connect-src 'self' https://odfoxzgibkozrmbhqely.supabase.co">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f7f5ed">
+  <meta name="theme-color" content="#F2F2F7">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -14,15 +14,15 @@
   <title>おうち献立</title>
 </head>
 <body>
-  <header class="brandbar"><div class="brand-inner"><a class="brand" href="#menu"><span aria-hidden="true" class="brand-mark">🍚</span>おうち献立</a><span id="household-name"></span></div></header>
   <main id="app" tabindex="-1"><p>読み込み中…</p></main>
   <nav id="nav" aria-label="メインメニュー" hidden>
-    <a href="#menu"><span aria-hidden="true">◉</span>献立</a>
-    <a href="#stock"><span aria-hidden="true">▤</span>在庫</a>
-    <a href="#receipt"><span aria-hidden="true">▧</span>レシート</a>
-    <a href="#budget"><span aria-hidden="true">¥</span>家計簿</a>
-    <a href="#family"><span aria-hidden="true">♧</span>家族</a>
+    <a href="#menu"><span class="tab-icon" aria-hidden="true"></span>献立</a>
+    <a href="#stock"><span class="tab-icon" aria-hidden="true"></span>冷蔵庫</a>
+    <a href="#receipt" class="capture-tab" aria-label="撮る"><span class="capture-icon"><span class="tab-icon" aria-hidden="true"></span></span></a>
+    <a href="#budget"><span class="tab-icon" aria-hidden="true"></span>家計簿</a>
+    <a href="#settings"><span class="tab-icon" aria-hidden="true"></span>設定</a>
   </nav>
+  <input hidden id="receipt-camera" aria-label="レシート画像" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" capture="environment">
   <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
   <script type="module" src="./app.mjs"></script>
 </body>

@@ -1,0 +1,1162 @@
+[
+  {
+    "id": 1,
+    "name": "鶏むね肉とブロッコリーの塩炒め",
+    "minutes": 15,
+    "servings": 2,
+    "tags": [
+      "strength",
+      "weight"
+    ],
+    "ingredients": [
+      {
+        "key": "chicken",
+        "grams": 240
+      },
+      {
+        "key": "broccoli",
+        "grams": 180
+      },
+      {
+        "key": "olive",
+        "grams": 8
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "鶏むね肉を一口大に切り、ブロッコリーを小房に分ける。",
+      "油で鶏肉の両面を焼き、ブロッコリーと水大さじ2を加えてふたをする。",
+      "鶏肉の中心まで火を通し、塩で調える。"
+    ],
+    "allergens": [
+      "鶏肉"
+    ]
+  },
+  {
+    "id": 2,
+    "name": "小松菜と木綿豆腐の炒めもの",
+    "minutes": 12,
+    "servings": 2,
+    "tags": [
+      "balanced",
+      "budget"
+    ],
+    "ingredients": [
+      {
+        "key": "komatsuna",
+        "grams": 160
+      },
+      {
+        "key": "tofu",
+        "grams": 240
+      },
+      {
+        "key": "sesameoil",
+        "grams": 8
+      },
+      {
+        "key": "soy",
+        "grams": 12
+      }
+    ],
+    "steps": [
+      "豆腐を水切りし、小松菜を3cmに切る。",
+      "ごま油で豆腐と小松菜の茎を炒め、葉を加える。",
+      "葉がしんなりしたらしょうゆを回しかける。"
+    ],
+    "allergens": [
+      "ごま",
+      "大豆",
+      "小麦"
+    ]
+  },
+  {
+    "id": 3,
+    "name": "鮭としめじの蒸し焼き",
+    "minutes": 17,
+    "servings": 2,
+    "tags": [
+      "balanced",
+      "strength"
+    ],
+    "ingredients": [
+      {
+        "key": "salmon",
+        "grams": 200
+      },
+      {
+        "key": "shimeji",
+        "grams": 120
+      },
+      {
+        "key": "onion",
+        "grams": 100
+      },
+      {
+        "key": "olive",
+        "grams": 6
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "玉ねぎを薄切りにし、しめじをほぐす。",
+      "耐熱の蒸し皿に野菜と鮭を重ね、油と塩を加える。",
+      "ふたをして蒸し、鮭の中心まで火を通す。"
+    ],
+    "allergens": [
+      "さけ"
+    ]
+  },
+  {
+    "id": 4,
+    "name": "豚もも肉とキャベツのしょうが炒め",
+    "minutes": 15,
+    "servings": 2,
+    "tags": [
+      "strength",
+      "budget"
+    ],
+    "ingredients": [
+      {
+        "key": "pork",
+        "grams": 220
+      },
+      {
+        "key": "cabbage",
+        "grams": 220
+      },
+      {
+        "key": "ginger",
+        "grams": 10
+      },
+      {
+        "key": "soy",
+        "grams": 14
+      },
+      {
+        "key": "olive",
+        "grams": 8
+      }
+    ],
+    "steps": [
+      "豚肉を薄切り、キャベツをざく切りにする。",
+      "油で豚肉を炒め、キャベツとすりおろしたしょうがを加える。",
+      "肉に火が通ったらしょうゆを加える。"
+    ],
+    "allergens": [
+      "大豆",
+      "小麦",
+      "豚肉"
+    ]
+  },
+  {
+    "id": 5,
+    "name": "大根とにんじんの甘酢あえ",
+    "minutes": 10,
+    "servings": 2,
+    "tags": [
+      "balanced",
+      "budget"
+    ],
+    "ingredients": [
+      {
+        "key": "daikon",
+        "grams": 170
+      },
+      {
+        "key": "carrot",
+        "grams": 70
+      },
+      {
+        "key": "vinegar",
+        "grams": 20
+      },
+      {
+        "key": "sugar",
+        "grams": 8
+      },
+      {
+        "key": "salt",
+        "grams": 1
+      }
+    ],
+    "steps": [
+      "大根とにんじんを細切りにする。",
+      "塩を揉み込み、5分置いて水気を絞る。",
+      "酢と砂糖を混ぜ、野菜をあえる。"
+    ],
+    "allergens": [
+      "小麦"
+    ]
+  },
+  {
+    "id": 6,
+    "name": "じゃがいもと玉ねぎのみそ汁",
+    "minutes": 18,
+    "servings": 2,
+    "tags": [
+      "budget",
+      "balanced"
+    ],
+    "ingredients": [
+      {
+        "key": "potato",
+        "grams": 180
+      },
+      {
+        "key": "onion",
+        "grams": 90
+      },
+      {
+        "key": "miso",
+        "grams": 26
+      }
+    ],
+    "steps": [
+      "じゃがいもを薄いいちょう切り、玉ねぎを薄切りにする。",
+      "水400mlで材料を柔らかくなるまで煮る。",
+      "火を弱め、みそを溶き入れる。"
+    ],
+    "allergens": [
+      "大豆"
+    ]
+  },
+  {
+    "id": 7,
+    "name": "卵とトマトのふんわり炒め",
+    "minutes": 10,
+    "servings": 2,
+    "tags": [
+      "balanced",
+      "budget"
+    ],
+    "ingredients": [
+      {
+        "key": "egg",
+        "grams": 150
+      },
+      {
+        "key": "tomato",
+        "grams": 200
+      },
+      {
+        "key": "olive",
+        "grams": 9
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "トマトをくし形に切り、卵を溶く。",
+      "油の半量で卵を加熱して一度取り出す。",
+      "残りの油でトマトを炒め、卵を戻して火を通し、塩を振る。"
+    ],
+    "allergens": [
+      "卵"
+    ]
+  },
+  {
+    "id": 8,
+    "name": "さばのしょうがみそ煮",
+    "minutes": 23,
+    "servings": 2,
+    "tags": [
+      "balanced",
+      "strength"
+    ],
+    "ingredients": [
+      {
+        "key": "mackerel",
+        "grams": 220
+      },
+      {
+        "key": "ginger",
+        "grams": 12
+      },
+      {
+        "key": "miso",
+        "grams": 28
+      },
+      {
+        "key": "sugar",
+        "grams": 12
+      }
+    ],
+    "steps": [
+      "さばの皮に浅い切れ目を入れ、しょうがを薄切りにする。",
+      "水180mlと砂糖、みそ、しょうがを煮立てる。",
+      "さばを皮を上にして入れ、落としぶたをして中心まで煮る。"
+    ],
+    "allergens": [
+      "さば",
+      "大豆"
+    ]
+  },
+  {
+    "id": 9,
+    "name": "ほうれん草のごまあえ",
+    "minutes": 10,
+    "servings": 2,
+    "tags": [
+      "balanced",
+      "budget"
+    ],
+    "ingredients": [
+      {
+        "key": "spinach",
+        "grams": 180
+      },
+      {
+        "key": "sesame",
+        "grams": 14
+      },
+      {
+        "key": "soy",
+        "grams": 10
+      },
+      {
+        "key": "sugar",
+        "grams": 4
+      }
+    ],
+    "steps": [
+      "ほうれん草をゆでて冷水に取り、水気を絞る。",
+      "食べやすく切る。",
+      "すったごま、しょうゆ、砂糖とあえる。"
+    ],
+    "allergens": [
+      "ごま",
+      "大豆",
+      "小麦"
+    ]
+  },
+  {
+    "id": 10,
+    "name": "鶏もも肉とさつまいもの煮物",
+    "minutes": 26,
+    "servings": 2,
+    "tags": [
+      "balanced"
+    ],
+    "ingredients": [
+      {
+        "key": "thigh",
+        "grams": 200
+      },
+      {
+        "key": "sweetpotato",
+        "grams": 240
+      },
+      {
+        "key": "soy",
+        "grams": 16
+      },
+      {
+        "key": "sugar",
+        "grams": 10
+      },
+      {
+        "key": "ginger",
+        "grams": 6
+      }
+    ],
+    "steps": [
+      "さつまいもと鶏肉を一口大に切る。",
+      "水250mlにさつまいもとしょうがを入れて煮る。",
+      "鶏肉、砂糖、しょうゆを加えて落としぶたをし、鶏肉の中心まで火を通す。"
+    ],
+    "allergens": [
+      "大豆",
+      "小麦",
+      "鶏肉"
+    ]
+  },
+  {
+    "id": 11,
+    "name": "豆腐とトマトの冷ややっこ",
+    "minutes": 6,
+    "servings": 2,
+    "tags": [
+      "weight",
+      "budget"
+    ],
+    "ingredients": [
+      {
+        "key": "silken",
+        "grams": 260
+      },
+      {
+        "key": "tomato",
+        "grams": 160
+      },
+      {
+        "key": "olive",
+        "grams": 8
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "豆腐を器に分ける。",
+      "角切りのトマトを載せる。",
+      "油と塩をかける。"
+    ],
+    "allergens": [
+      "大豆"
+    ]
+  },
+  {
+    "id": 12,
+    "name": "ツナときゅうりのごま酢あえ",
+    "minutes": 10,
+    "servings": 2,
+    "tags": [
+      "balanced"
+    ],
+    "ingredients": [
+      {
+        "key": "tuna",
+        "grams": 100
+      },
+      {
+        "key": "cucumber",
+        "grams": 160
+      },
+      {
+        "key": "vinegar",
+        "grams": 14
+      },
+      {
+        "key": "sesame",
+        "grams": 10
+      },
+      {
+        "key": "salt",
+        "grams": 1
+      }
+    ],
+    "steps": [
+      "きゅうりを小口切りにして塩でもみ、水気を切る。",
+      "ツナの汁気を切る。",
+      "きゅうりとツナを合わせ、酢とごまを加える。"
+    ],
+    "allergens": [
+      "ごま",
+      "小麦",
+      "魚類"
+    ]
+  },
+  {
+    "id": 13,
+    "name": "大豆とにんじんのトマト煮",
+    "minutes": 25,
+    "servings": 2,
+    "tags": [
+      "balanced",
+      "budget"
+    ],
+    "ingredients": [
+      {
+        "key": "soybean",
+        "grams": 180
+      },
+      {
+        "key": "carrot",
+        "grams": 80
+      },
+      {
+        "key": "onion",
+        "grams": 90
+      },
+      {
+        "key": "tomato",
+        "grams": 260
+      },
+      {
+        "key": "olive",
+        "grams": 8
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "野菜を角切りにする。",
+      "油で玉ねぎとにんじんを炒め、トマトと水100mlを加える。",
+      "大豆を加えて煮詰め、塩で調える。"
+    ],
+    "allergens": [
+      "大豆"
+    ]
+  },
+  {
+    "id": 14,
+    "name": "ブロッコリーのガーリック蒸し",
+    "minutes": 9,
+    "servings": 2,
+    "tags": [
+      "weight",
+      "balanced"
+    ],
+    "ingredients": [
+      {
+        "key": "broccoli",
+        "grams": 240
+      },
+      {
+        "key": "garlic",
+        "grams": 6
+      },
+      {
+        "key": "olive",
+        "grams": 9
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "ブロッコリーを小房に分け、にんにくを薄切りにする。",
+      "油でにんにくを温め、ブロッコリーと水大さじ2を加える。",
+      "ふたをして蒸し、塩を振る。"
+    ],
+    "allergens": []
+  },
+  {
+    "id": 15,
+    "name": "豚もも肉ともやしのレンジ蒸し",
+    "minutes": 12,
+    "servings": 2,
+    "tags": [
+      "budget",
+      "strength"
+    ],
+    "ingredients": [
+      {
+        "key": "pork",
+        "grams": 200
+      },
+      {
+        "key": "sprouts",
+        "grams": 220
+      },
+      {
+        "key": "ginger",
+        "grams": 8
+      },
+      {
+        "key": "soy",
+        "grams": 14
+      }
+    ],
+    "steps": [
+      "耐熱皿にもやしを広げ、豚肉を重ならないように載せる。",
+      "ふんわり覆い、電子レンジで肉の中心まで加熱する。",
+      "しょうがとしょうゆを混ぜてかける。"
+    ],
+    "allergens": [
+      "大豆",
+      "小麦",
+      "豚肉"
+    ]
+  },
+  {
+    "id": 16,
+    "name": "鮭と卵のごはん",
+    "minutes": 20,
+    "servings": 2,
+    "tags": [
+      "strength",
+      "balanced"
+    ],
+    "ingredients": [
+      {
+        "key": "rice",
+        "grams": 320
+      },
+      {
+        "key": "salmon",
+        "grams": 140
+      },
+      {
+        "key": "egg",
+        "grams": 100
+      },
+      {
+        "key": "olive",
+        "grams": 6
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "鮭を中まで焼き、骨を取り除いてほぐす。",
+      "油を温めて炒り卵を作る。",
+      "温かいごはんに鮭、卵、塩を混ぜる。"
+    ],
+    "allergens": [
+      "さけ",
+      "卵"
+    ]
+  },
+  {
+    "id": 17,
+    "name": "小松菜と納豆のごはん",
+    "minutes": 10,
+    "servings": 2,
+    "tags": [
+      "balanced",
+      "budget"
+    ],
+    "ingredients": [
+      {
+        "key": "rice",
+        "grams": 300
+      },
+      {
+        "key": "komatsuna",
+        "grams": 130
+      },
+      {
+        "key": "natto",
+        "grams": 100
+      },
+      {
+        "key": "soy",
+        "grams": 8
+      },
+      {
+        "key": "sesame",
+        "grams": 8
+      }
+    ],
+    "steps": [
+      "小松菜をゆでて絞り、刻む。",
+      "納豆をしょうゆと混ぜる。",
+      "ごはんに小松菜と納豆を盛り、ごまを振る。"
+    ],
+    "allergens": [
+      "ごま",
+      "大豆",
+      "小麦"
+    ]
+  },
+  {
+    "id": 18,
+    "name": "キャベツとしめじの焼きうどん",
+    "minutes": 13,
+    "servings": 2,
+    "tags": [
+      "budget"
+    ],
+    "ingredients": [
+      {
+        "key": "udon",
+        "grams": 380
+      },
+      {
+        "key": "cabbage",
+        "grams": 170
+      },
+      {
+        "key": "shimeji",
+        "grams": 100
+      },
+      {
+        "key": "soy",
+        "grams": 18
+      },
+      {
+        "key": "sesameoil",
+        "grams": 10
+      }
+    ],
+    "steps": [
+      "キャベツをざく切りにし、しめじをほぐす。",
+      "油で野菜を炒め、うどんと水少々を加える。",
+      "麺がほぐれたらしょうゆで調える。"
+    ],
+    "allergens": [
+      "ごま",
+      "大豆",
+      "小麦"
+    ]
+  },
+  {
+    "id": 19,
+    "name": "えびとブロッコリーのしょうが炒め",
+    "minutes": 15,
+    "servings": 2,
+    "tags": [
+      "strength",
+      "balanced"
+    ],
+    "ingredients": [
+      {
+        "key": "shrimp",
+        "grams": 180
+      },
+      {
+        "key": "broccoli",
+        "grams": 200
+      },
+      {
+        "key": "ginger",
+        "grams": 8
+      },
+      {
+        "key": "olive",
+        "grams": 9
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "えびの殻と背わたを除き、水分を拭く。",
+      "油でしょうがと小房にしたブロッコリーを炒める。",
+      "えびを加え、全体に火を通して塩を振る。"
+    ],
+    "allergens": [
+      "えび"
+    ]
+  },
+  {
+    "id": 20,
+    "name": "じゃがいものヨーグルトあえ",
+    "minutes": 17,
+    "servings": 2,
+    "tags": [
+      "balanced",
+      "budget"
+    ],
+    "ingredients": [
+      {
+        "key": "potato",
+        "grams": 240
+      },
+      {
+        "key": "cucumber",
+        "grams": 80
+      },
+      {
+        "key": "yogurt",
+        "grams": 90
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "じゃがいもを角切りにしてゆで、粗熱を取る。",
+      "薄切りのきゅうりを塩でもみ、水気を絞る。",
+      "ヨーグルトであえる。"
+    ],
+    "allergens": [
+      "乳"
+    ]
+  },
+  {
+    "id": 21,
+    "name": "鶏むね肉のしょうゆ照り焼き",
+    "minutes": 18,
+    "servings": 2,
+    "tags": [
+      "strength",
+      "budget"
+    ],
+    "ingredients": [
+      {
+        "key": "chicken",
+        "grams": 250
+      },
+      {
+        "key": "soy",
+        "grams": 18
+      },
+      {
+        "key": "sugar",
+        "grams": 9
+      },
+      {
+        "key": "starch",
+        "grams": 12
+      },
+      {
+        "key": "olive",
+        "grams": 9
+      }
+    ],
+    "steps": [
+      "鶏肉をそぎ切りにして片栗粉をまぶす。",
+      "油で両面を焼き、中心まで加熱する。",
+      "しょうゆと砂糖を加えて絡める。"
+    ],
+    "allergens": [
+      "大豆",
+      "小麦",
+      "鶏肉"
+    ]
+  },
+  {
+    "id": 22,
+    "name": "にんじんと卵の炒めもの",
+    "minutes": 11,
+    "servings": 2,
+    "tags": [
+      "budget",
+      "balanced"
+    ],
+    "ingredients": [
+      {
+        "key": "carrot",
+        "grams": 180
+      },
+      {
+        "key": "egg",
+        "grams": 100
+      },
+      {
+        "key": "olive",
+        "grams": 7
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "にんじんを細切りにする。",
+      "油でにんじんを炒め、しんなりさせる。",
+      "溶き卵を流して火を通し、塩で調える。"
+    ],
+    "allergens": [
+      "卵"
+    ]
+  },
+  {
+    "id": 23,
+    "name": "大根とさばの煮物",
+    "minutes": 28,
+    "servings": 2,
+    "tags": [
+      "balanced"
+    ],
+    "ingredients": [
+      {
+        "key": "daikon",
+        "grams": 280
+      },
+      {
+        "key": "mackerel",
+        "grams": 180
+      },
+      {
+        "key": "ginger",
+        "grams": 10
+      },
+      {
+        "key": "soy",
+        "grams": 17
+      },
+      {
+        "key": "sugar",
+        "grams": 9
+      }
+    ],
+    "steps": [
+      "大根をいちょう切りにして水で下ゆでする。",
+      "新しい水220mlで大根、しょうが、調味料を温める。",
+      "さばを加え、落としぶたをして中心まで火を通す。"
+    ],
+    "allergens": [
+      "さば",
+      "大豆",
+      "小麦"
+    ]
+  },
+  {
+    "id": 24,
+    "name": "さつまいもと牛乳のスープ",
+    "minutes": 22,
+    "servings": 2,
+    "tags": [
+      "balanced",
+      "budget"
+    ],
+    "ingredients": [
+      {
+        "key": "sweetpotato",
+        "grams": 260
+      },
+      {
+        "key": "onion",
+        "grams": 90
+      },
+      {
+        "key": "milk",
+        "grams": 280
+      },
+      {
+        "key": "olive",
+        "grams": 6
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "玉ねぎを薄切り、さつまいもを角切りにする。",
+      "玉ねぎを油で炒め、さつまいもと水120mlを加えて煮る。",
+      "柔らかくなったらつぶし、牛乳を加えて温め、塩で調える。"
+    ],
+    "allergens": [
+      "乳"
+    ]
+  },
+  {
+    "id": 25,
+    "name": "ほうれん草としいたけの卵スープ",
+    "minutes": 13,
+    "servings": 2,
+    "tags": [
+      "balanced",
+      "budget"
+    ],
+    "ingredients": [
+      {
+        "key": "spinach",
+        "grams": 120
+      },
+      {
+        "key": "shiitake",
+        "grams": 90
+      },
+      {
+        "key": "egg",
+        "grams": 100
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "ほうれん草を下ゆでして刻み、しいたけを薄切りにする。",
+      "水400mlでしいたけを煮て、ほうれん草を加える。",
+      "溶き卵を回し入れ、固まったら塩を加える。"
+    ],
+    "allergens": [
+      "卵"
+    ]
+  },
+  {
+    "id": 26,
+    "name": "オートミールと卵の塩がゆ",
+    "minutes": 12,
+    "servings": 2,
+    "tags": [
+      "balanced",
+      "budget"
+    ],
+    "ingredients": [
+      {
+        "key": "oats",
+        "grams": 90
+      },
+      {
+        "key": "egg",
+        "grams": 100
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "鍋にオートミールと水420mlを入れる。",
+      "混ぜながら弱火で煮る。",
+      "卵を溶き入れ、十分に加熱して塩で調える。"
+    ],
+    "allergens": [
+      "卵"
+    ]
+  },
+  {
+    "id": 27,
+    "name": "しいたけと豚もも肉の塩炒め",
+    "minutes": 13,
+    "servings": 2,
+    "tags": [
+      "strength"
+    ],
+    "ingredients": [
+      {
+        "key": "shiitake",
+        "grams": 150
+      },
+      {
+        "key": "pork",
+        "grams": 220
+      },
+      {
+        "key": "olive",
+        "grams": 8
+      },
+      {
+        "key": "garlic",
+        "grams": 6
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "しいたけを厚めに切り、豚肉は薄切りにする。",
+      "油でにんにくと豚肉を炒める。",
+      "しいたけを加え、豚肉に火が通ったら塩を振る。"
+    ],
+    "allergens": [
+      "豚肉"
+    ]
+  },
+  {
+    "id": 28,
+    "name": "もやしと木綿豆腐のみそ汁",
+    "minutes": 12,
+    "servings": 2,
+    "tags": [
+      "budget",
+      "balanced"
+    ],
+    "ingredients": [
+      {
+        "key": "sprouts",
+        "grams": 160
+      },
+      {
+        "key": "tofu",
+        "grams": 180
+      },
+      {
+        "key": "miso",
+        "grams": 26
+      }
+    ],
+    "steps": [
+      "豆腐をさいの目に切り、もやしを洗う。",
+      "水400mlで具を煮る。",
+      "火を弱めてみそを溶く。"
+    ],
+    "allergens": [
+      "大豆"
+    ]
+  },
+  {
+    "id": 29,
+    "name": "トマトと大豆のさっぱりサラダ",
+    "minutes": 8,
+    "servings": 2,
+    "tags": [
+      "weight",
+      "balanced"
+    ],
+    "ingredients": [
+      {
+        "key": "tomato",
+        "grams": 200
+      },
+      {
+        "key": "soybean",
+        "grams": 140
+      },
+      {
+        "key": "cucumber",
+        "grams": 100
+      },
+      {
+        "key": "olive",
+        "grams": 10
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "トマトときゅうりを角切りにする。",
+      "大豆の水気を切って加える。",
+      "オリーブ油と塩を加えて混ぜる。"
+    ],
+    "allergens": [
+      "大豆"
+    ]
+  },
+  {
+    "id": 30,
+    "name": "鶏むね肉とほうれん草のミルク煮",
+    "minutes": 24,
+    "servings": 2,
+    "tags": [
+      "strength",
+      "balanced"
+    ],
+    "ingredients": [
+      {
+        "key": "chicken",
+        "grams": 220
+      },
+      {
+        "key": "spinach",
+        "grams": 150
+      },
+      {
+        "key": "onion",
+        "grams": 90
+      },
+      {
+        "key": "milk",
+        "grams": 240
+      },
+      {
+        "key": "olive",
+        "grams": 8
+      },
+      {
+        "key": "starch",
+        "grams": 8
+      },
+      {
+        "key": "salt",
+        "grams": 2
+      }
+    ],
+    "steps": [
+      "ほうれん草を下ゆでして切り、鶏肉を一口大に切る。",
+      "鶏肉と薄切りの玉ねぎを油で炒め、牛乳を加えて肉の中心まで煮る。",
+      "ほうれん草を加え、水溶き片栗粉でとろみをつけ、塩で調える。"
+    ],
+    "allergens": [
+      "乳",
+      "鶏肉"
+    ]
+  }
+]

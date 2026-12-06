@@ -1,6 +1,6 @@
 import config from './config.js';
 import { cookingAmount } from './recipe-amounts.mjs';
-import { requiredAllergens, recommendedAllergens, unmatchedAllergies,
+import { requiredAllergens, allergyCategories, allergyChoiceLabel, dislikeChoices, unmatchedAllergies,
   restrictionsFromForm, restrictionsSummary, recipeAllergens } from './allergy-settings.mjs';
 import { Favorites, preferFavoriteRecipes } from './favorites.mjs';
 import { familyBadge, familyRecipeDetail, familyRecipesForMenu, familyRecipeViews, editorBody, matchingIngredients, predictedBadge, recipePredictionValue,
@@ -12,7 +12,7 @@ import { Local, Supabase } from './storage.mjs';
 import { foodCategories, expenseCategories, manualCandidates, createManualItem, editedManualItem,
   addExpense, saveManualBatch, stockGroups } from './manual.mjs';
 import { GOALS, NUTRIENTS, PANTRY_STAPLES, allergyMatches, ingredientKey, recommendations,
-  registerReceipt, monthSummary, adultReference, membersForMenu, normalized, suggestedFoodTax, knownReceiptItem, validJan } from './model.mjs';
+  registerReceipt, monthSummary, adultReference, membersForMenu, normalized, tokens, suggestedFoodTax, knownReceiptItem, validJan } from './model.mjs';
 
 const app = document.querySelector('#app');
 const nav = document.querySelector('#nav');
@@ -918,7 +918,7 @@ function allergiesScreen() {
   const selected = people.find(person => encodeURIComponent(person.id) === segment);
   if (selected) return `<a class="back" href="#${allergyRoute}">${icon('chevron-left')}アレルギー・苦手な食材</a>
     ${title(e(selected.name))}<form class="surface settings-form allergy-form" data-form="allergies" data-person="${e(selected.id)}">
-    ${allergyFields(selected)}
+    ${restrictionSelection(selected)}${allergyFields(selected)}
     <div class="actions"><button class="primary">保存する</button></div></form>`;
   const tags = (values, label) => `<div class="allergy-card-tags"><small>${label}</small>
     ${values?.length ? values.map(word=>`<span class="allergy-tag">${e(word)}</span>`).join('') : '<span class="muted">未登録</span>'}</div>`;
@@ -931,21 +931,76 @@ function allergiesScreen() {
       <a class="quiet" href="#settings/family/add">家族を追加</a></section>`);
 }
 
+function restrictionSelection(person) {
+  return `<section class="restriction-selection" aria-label="選んでいるもの">
+    <h2 tabindex="-1">選んでいるもの</h2>
+    <div data-restrictions-summary>${restrictionTags(person)}</div>
+  </section>`;
+}
+
+function restrictionTags(person) {
+  return [['allergies','アレルギー'],['dislikes','苦手な食材']].map(([key, label]) =>
+    `<div class="restriction-summary-group"><span>${label}</span>
+    ${(person[key] ?? []).map(word => `<button type="button" data-action="remove-restriction"
+      data-kind="${key}" data-id="${e(word)}" aria-label="${label}から${e(word)}を外す">
+      <span>${e(word)}</span>${icon('x')}</button>`).join('') || '<span class="muted">選択なし</span>'}</div>`).join('');
+}
+
+function updateRestrictionSummary(form) {
+  form.querySelector('[data-restrictions-summary]').innerHTML = restrictionTags(restrictionsFromForm(new FormData(form)));
+}
+
 function allergyFields(person) {
-  const choices = [...requiredAllergens,...recommendedAllergens];
   const exact = person.allergies ?? [];
-  const foodNames = [...new Set(Object.values(catalog).map(([,label])=>label))];
+  const choices = new Set(allergyCategories.flatMap(([, words]) => words));
+  const required = new Set(requiredAllergens);
+  const food = dislikeChoices(catalog, categoryMap, foodCategories);
+  const foodNames = new Set(food.flatMap(([,items]) => items.map(item => item.label)));
   return `<fieldset class="allergy-fields"><legend>アレルギー</legend>
-    <section><h3>必ず表示される9品目</h3>${chips('allergy-choice',requiredAllergens.map(label=>[label,label]),exact)}</section>
-    <section><h3>ほかの20品目</h3>${chips('allergy-choice',recommendedAllergens.map(label=>[label,label]),exact)}</section>
-    ${field('一覧にないアレルギー',input('allergies',exact.filter(word=>!choices.includes(word)).join('、'),
+    <p class="muted allergy-mark-note"><span aria-hidden="true">義務</span> の印は包装に必ず書かれる品目です。</p>
+    ${allergyCategories.map(([title, words]) => `<section><h3>${title}</h3><div class="chips">
+      ${words.map(word => `<label><input name="allergy-choice" type="checkbox" value="${e(word)}"
+        ${exact.includes(word) ? 'checked' : ''}><span>${e(allergyChoiceLabel(word))}
+        ${required.has(word) ? ' <small class="mandatory-mark">義務</small>' : ''}</span></label>`).join('')}</div></section>`).join('')}
+    ${field('一覧にないアレルギー',input('allergies',exact.filter(word=>!choices.has(word)).join('、'),
       'maxlength="200" placeholder="複数は「、」で区切る"'))}</fieldset>
-    <fieldset class="allergy-fields"><legend>苦手な食材</legend>
-    <details ${person.dislikes?.some(word=>foodNames.includes(word))?'open':''}>${sectionRow('候補から選ぶ')}
-    ${chips('dislike-choice',foodNames.map(label=>[label,label]),person.dislikes)}</details>
-    ${field('一覧にない苦手な食材',input('dislikes',person.dislikes?.filter(word=>!foodNames.includes(word)).join('、'),
+    <fieldset class="allergy-fields dislike-fields"><legend>苦手な食材</legend>
+    ${field('食材を検索', input('dislike-search','','type="search" autocomplete="off" placeholder="食材名・ひらがな・別名"'))}
+    <p class="muted dislike-no-results" hidden>見つかりませんでした。候補にない場合は下から入力できます。</p>
+    ${food.map(([title, items]) => `<section data-dislike-group><h3>${title}</h3><div class="chips">
+      ${items.map(({label, aliases}) => `<label data-dislike-terms="${e([label, ...aliases].map(normalized).join(' '))}">
+        <input name="dislike-choice" type="checkbox" value="${e(label)}" ${person.dislikes?.includes(label) ? 'checked' : ''}>
+        <span>${e(label)}</span></label>`).join('')}</div></section>`).join('')}
+    ${field('一覧にない苦手な食材',input('dislikes',person.dislikes?.filter(word=>!foodNames.has(word)).join('、'),
       'maxlength="200" placeholder="複数は「、」で区切る"'))}</fieldset>`;
 }
+
+function filterDislikes(target) {
+  const query = normalized(target.value);
+  const fieldset = target.closest('fieldset');
+  let found = false;
+  for (const section of fieldset.querySelectorAll('[data-dislike-group]')) {
+    let shown = false;
+    for (const label of section.querySelectorAll('[data-dislike-terms]')) {
+      label.hidden = !label.dataset.dislikeTerms.split(' ').some(term => term.includes(query));
+      if (!label.hidden) shown = true;
+    }
+    section.hidden = !shown;
+    if (shown) found = true;
+  }
+  fieldset.querySelector('.dislike-no-results').hidden = found;
+}
+
+app.addEventListener('input', event => {
+  const target = event.target;
+  if (target.name === 'dislike-search') filterDislikes(target);
+  if (['allergies','dislikes','allergy-choice','dislike-choice'].includes(target.name)) {
+    updateRestrictionSummary(target.form);
+  }
+});
+app.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && event.target.name === 'dislike-search') event.preventDefault();
+});
 
 async function confirmUnmatchedAllergies(words) {
   const uncertain = unmatchedAllergies(words,catalog);
@@ -974,6 +1029,7 @@ async function confirmUnmatchedAllergies(words) {
 function profileForm(person) {
   const required = person.accountId ? '' : ' required';
   return `<form class="surface settings-form" data-form="profile"><h2>${person.id ? '家族の設定' : '家族を追加'}</h2>
+    ${restrictionSelection(person)}
     ${field('名前', input('name', person.name, 'maxlength="40" required'))}
     ${field('年齢', input('age', person.age, 'type="number" min="0" max="130" inputmode="numeric"' + required))}
     ${field('性別', select('sex', sexChoices, person.sex || 'private'))}
@@ -1518,6 +1574,21 @@ app.addEventListener('click', event => {
       go('menu/recipes');
       alertUser(row.status === 'saved' ? 'レシピを削除しました。' : '取り込みを破棄しました。');
     }),
+    'remove-restriction': () => {
+      const form = button.form;
+      const key = button.dataset.kind;
+      const name = key === 'allergies' ? 'allergy-choice' : 'dislike-choice';
+      for (const box of form.querySelectorAll(`[name="${name}"]`)) {
+        if (box.value === id) box.checked = false;
+      }
+      const text = form.elements.namedItem(key);
+      text.value = tokens(text.value).filter(word => word !== id).join('、');
+      document.activeElement?.blur();
+      updateRestrictionSummary(form);
+      (form.querySelector('[data-action=remove-restriction]') ?? form.querySelector('.restriction-selection h2'))
+        .focus({preventScroll:true});
+      editing = true;
+    },
     'dismiss-personal-review': () => { localStorage.setItem(reviewDismissal(), '1'); render(); },
     'link-person': () => work(async () => {
       const people = linkProfile(getState().people, actorId(), id);

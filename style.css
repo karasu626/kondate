@@ -395,3 +395,17 @@ details[open] > .detail-toggle .icon { transform: rotate(90deg); }
 .personal-review a { display: flex; width: fit-content; align-items: center; min-height: 44px; }
 .update-banner:not([hidden]) { display: flex; align-items: center; justify-content: space-between;
   z-index: 4; padding-block: 0; }
+
+.restriction-selection { padding: var(--s3); border-bottom: 1px solid var(--line); }
+.restriction-selection h2 { font-size: 17px; margin-bottom: var(--s1); }
+.restriction-summary-group { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s2); min-height: 32px; }
+.restriction-summary-group > span { font-size: 13px; }
+.restriction-summary-group button { min-height: 44px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--pale); color: var(--accent); padding: 0 var(--s2); display: inline-flex; gap: var(--s1); align-items: center; }
+.restriction-summary-group .icon { width: 16px; height: 16px; }
+.allergy-mark-note, .dislike-no-results { font-size: 13px; margin-bottom: var(--s3); }
+.mandatory-mark { font-size: 11px; margin-left: var(--s1); align-self: start; color: var(--muted); }
+.dislike-fields .field:first-of-type { margin: 0 0 var(--s3); }
+.restriction-summary-group button { flex: 0 0 auto; max-width: 100%; }
+.restriction-summary-group button span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.restriction-summary-group button .icon { flex: 0 0 auto; }

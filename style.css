@@ -359,3 +359,30 @@ details[open] > .detail-toggle .icon { transform: rotate(90deg); }
 .my-recipes-switch { margin-block: var(--s2) var(--s3); }
 .my-recipes-empty { padding: var(--s3); }
 .my-recipes-empty .quiet { padding-inline: 0; }
+
+.allergy-entry small { color: var(--muted); font-size: 13px; flex-shrink: 0; max-width: 34%; text-align: right; }
+.allergy-menu { color: var(--accent); min-height: 44px; }
+.allergy-menu + .screen-section { margin-top: var(--s3); }
+.allergy-people { display: grid; gap: var(--s3); }
+.allergy-card { display: block; padding: var(--s3); }
+.allergy-card-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); }
+.allergy-card-tags { display: flex; align-items: center; gap: var(--s1) var(--s2); flex-wrap: wrap; margin-top: var(--s2); }
+.allergy-card-tags small,.allergy-tag { font-size: 13px; }
+.allergy-tag { border: 1px solid var(--line); padding: 0 var(--s2); border-radius: 999px; }
+.allergy-fields { padding: var(--s2) var(--s3) var(--s3); }
+.allergy-fields:first-child legend { padding-top: var(--s3); }
+.allergy-fields h3 { font-size: 15px; margin-bottom: var(--s2); }
+.allergy-fields section + section { margin-top: var(--s3); }
+.allergy-fields .field { padding-inline: 0; margin-top: var(--s3); }
+.allergy-fields details { padding: 0; }
+.allergy-fields details .list-row { padding-inline: 0; }
+.allergy-confirm p { margin-bottom: var(--s3); }
+
+.allergy-page-head h1 > span { display: inline-block; }
+.allergy-entry > span,.allergy-menu > span { text-wrap: balance; }
+.allergy-fields .field { grid-template-columns: minmax(0,1fr); gap: var(--s1); }
+.allergy-fields .field input { text-align: left; }
+
+.recipe-amount { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline;
+  column-gap: var(--s1); flex: 0 1 auto; text-align: right; font-variant-numeric: tabular-nums; }
+.recipe-amount small { color: var(--muted); font-size: 13px; }

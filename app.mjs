@@ -1,4 +1,7 @@
 import config from './config.js';
+import { cookingAmount } from './recipe-amounts.mjs';
+import { requiredAllergens, recommendedAllergens, unmatchedAllergies,
+  restrictionsFromForm, restrictionsSummary, recipeAllergens } from './allergy-settings.mjs';
 import { Favorites, preferFavoriteRecipes } from './favorites.mjs';
 import { familyBadge, familyRecipeDetail, familyRecipesForMenu, familyRecipeViews, editorBody, matchingIngredients, predictedBadge, recipePredictionValue,
   remainingRecipePredictions, removeRecipePredictionRow } from './family-recipes.mjs';
@@ -8,7 +11,7 @@ import { places, storageRule, remainingDays, estimateExpiry, freezeStock, printe
 import { Local, Supabase } from './storage.mjs';
 import { foodCategories, expenseCategories, manualCandidates, createManualItem, editedManualItem,
   addExpense, saveManualBatch, stockGroups } from './manual.mjs';
-import { GOALS, NUTRIENTS, PANTRY_STAPLES, allergyOptions, ingredientKey, tokens, recommendations,
+import { GOALS, NUTRIENTS, PANTRY_STAPLES, allergyMatches, ingredientKey, recommendations,
   registerReceipt, monthSummary, adultReference, membersForMenu, normalized, suggestedFoodTax, knownReceiptItem, validJan } from './model.mjs';
 
 const app = document.querySelector('#app');
@@ -39,7 +42,7 @@ let previewId = '';
 let activeLine = -1;
 let jobEpoch = 0;
 const pausedDrafts = new Map();
-const firstAllergies = ['卵', '乳', '小麦', 'えび', 'かに', 'そば', '落花生', 'くるみ'];
+const allergyRoute = 'settings/allergies';
 let month = today().slice(0, 7);
 let busy = false;
 let loadingList = false;
@@ -565,10 +568,16 @@ function mealFacts(recipe) {
     ${recipe.coverage.some(item => item.thaw) ? `<span>${icon('snowflake')} 解凍が必要</span>` : ''}</p>`;
 }
 
-function menuChoices() {
+function menuChoices(withAllergyNotice = false) {
   const cookedAt = Object.fromEntries([...cooked].map(([id, detail]) => [id, detail.cooked_at]));
   const family = familyRecipesForMenu(familyRows, catalog, master, measures);
-  return recommendations([...recipes, ...family.recipes], getState(), family.catalog, master, today(), { cookedAt, knownCatalog: catalog });
+  const all = [...recipes, ...family.recipes];
+  const state = getState();
+  const result = recommendations(all,state,family.catalog,master,today(),{cookedAt,knownCatalog:catalog});
+  if (withAllergyNotice && !result.uncertain.length && state.people.some(person=>person.allergies?.length)) {
+    result.excludedAllergies = all.length - allergyMatches(all,state.people,family.catalog,catalog).recipes.length;
+  }
+  return result;
 }
 
 function ingredientStrip(recipe) {
@@ -682,7 +691,7 @@ function menuScreen() {
     const row = familyRows.find(row => 'edit-' + row.id === route && row.status === 'saved');
     if (row) return openFamilyEditor(row, route);
   }
-  const result = menuChoices();
+  const result = menuChoices(!route);
   const current = result.recipes.find(recipe => String(recipe.id) === route);
   if (current) return recipeScreen(current);
   if (/^\d+$/.test(route)) {
@@ -691,7 +700,8 @@ function menuScreen() {
     if (saved) return recipeScreen(familyRecipeDetail(saved, family.catalog, master));
     const built = recipes.find(recipe => String(recipe.id) === route);
     if (built) {
-      const detail = recommendations([built], { ...getState(), people: [] }, catalog, master, today()).recipes[0];
+      const people = getState().people.map(person=>({...person,allergies:[],dislikes:[]}));
+      const detail = recommendations([built], { ...getState(), people }, catalog, master, today()).recipes[0];
       return recipeScreen(detail);
     }
     return privateViews().scanning(familyLoaded || !cloud);
@@ -699,11 +709,14 @@ function menuScreen() {
   const favorites = favoriteRecipes();
   const [first, ...others] = preferFavoriteRecipes(result.recipes.filter(recipe => recipe.missing.length === 0),favorites);
   const near = result.hasStock ? preferFavoriteRecipes(result.recipes.filter(recipe => recipe.missing.length === 1),favorites) : [];
-  return `<header class="page-head private-head"><h1>献立</h1><a class="quiet" href="#menu/recipes">レシピ集</a></header><section class="screen-section fridge-menu" aria-labelledby="ready-heading">
+  return `<header class="page-head private-head"><h1>献立</h1><a class="quiet" href="#menu/recipes">レシピ集</a></header>
+    ${result.excludedAllergies ? `<a class="list-row surface allergy-menu" href="#${allergyRoute}">${icon('shield')}
+      <span>アレルギーのため${result.excludedAllergies}品を外しています</span>${icon('chevron-right')}</a>` : ''}
+    <section class="screen-section fridge-menu" aria-labelledby="ready-heading">
     <h2 id="ready-heading">今あるもので作れる（${first ? others.length + 1 : 0}品）</h2>
     <div id="receipt-notice" aria-live="polite">${receiptsNotice()}</div>
     ${result.uncertain.length ? empty('照合できないアレルギーがあるため、献立を表示できません。',
-      '<a class="button" href="#settings/family">家族の登録内容を確認</a>') :
+      '<a class="button" href="#settings/allergies">アレルギーの登録を確認</a>') :
     first ? recipeSuggestion(first,true,favorites.has(first.id)) + (others.length ? recipeSuggestions(others,favorites) : '') :
       `<div class="surface menu-empty"><p>レシートを撮ると、作れる料理が出ます</p>
         <button class="primary" type="button" data-action="take-photo">${icon('camera')} レシートを撮る</button></div>`}
@@ -752,6 +765,18 @@ function nutrientSection(recipe) {
     </div></section>`;
 }
 
+function amountLabel({label,weight}) {
+  return `<span class="recipe-amount"><span>${e(label)}</span>${weight? `<small>（${e(weight)}）</small>`:''}</span>`;
+}
+
+function privateAmount(item) {
+  const grams = cookingAmount(item.key,item.grams,measures);
+  if (/^\d+(?:\.\d+)?\s*(?:kg|g|ml)$/i.test(item.amount.normalize('NFKC')) && grams.label) {
+    return amountLabel(grams);
+  }
+  return amountLabel({label:item.amount,weight:grams.weight || grams.label});
+}
+
 function recipeScreen(recipe) {
   const servings = recipe.custom ? recipe.servings : membersForMenu(getState().people).length || recipe.servings;
   const row = familyRows.find(row => row.id === recipe.id);
@@ -765,8 +790,8 @@ function recipeScreen(recipe) {
     ${cloud ? cookedActions(recipe) : ''}${nutrientSection(recipe)}
     <section class="screen-section"><h2>材料 <small>${servings}人分</small></h2><ul class="surface plain">
     ${recipe.coverage.map(item => `<li class="list-row"><span>${e(named(item.key))}${item.thaw ? ' <small class="muted">解凍が必要</small>' : ''}</span>
-      <span>${decimal(item.grams)} g</span></li>`).join('')}</ul>
-    <p class="muted">アレルゲン　${e(recipe.allergens.join('、') || '登録項目なし')}。市販品は原材料表示も確認してください。</p></section>
+      ${amountLabel(cookingAmount(item.key,item.grams,measures))}</li>`).join('')}</ul>
+    <p class="muted">アレルゲン　${e(recipeAllergens(recipe,catalog).join('、') || '登録項目なし')}。市販品は原材料表示も確認してください。</p></section>
     <section class="screen-section"><h2>作り方</h2><ol class="surface steps">${recipe.steps.map(step => `<li>${e(step)}</li>`).join('')}</ol></section>
     ${searchOptions(recipe)}`;
 }
@@ -778,7 +803,7 @@ function privateRecipeScreen(recipe, row, servings) {
     <div class="recipe-meta">${mealFacts(recipe)}</div><div class="surface">${mealArt(recipe)}</div>
     ${nutrientSection(recipe)}
     <section class="screen-section"><h2>材料 <small>${servings}人分</small></h2><ul class="surface plain">
-    ${recipe.ingredients.map(item => `<li class="list-row"><span>${e(item.name)}</span><span>${e(item.amount)}</span></li>`).join('')}</ul>
+    ${recipe.ingredients.map(item => `<li class="list-row"><span>${e(item.name)}</span>${privateAmount(item)}</li>`).join('')}</ul>
     <p class="muted">${recipe.allergens.length ? 'アレルゲン　' + e(recipe.allergens.join('、')) + '。' : ''}アレルゲンは材料や原材料表示を確認してください。</p></section>
     <section class="screen-section"><h2>作り方</h2><ol class="surface steps">${recipe.steps.map(step => `<li>${e(step)}</li>`).join('')}</ol></section>
     <div class="screen-section surface"><a class="list-row" href="#menu/edit-${row.id}">レシピを編集${icon('chevron-right')}</a>
@@ -788,6 +813,7 @@ function privateRecipeScreen(recipe, row, servings) {
 
 function settingsScreen() {
   if (selection() === 'family') return familyScreen();
+  if (selection() === 'allergies') return allergiesScreen();
   if (selection() === 'staples') return staplesScreen();
   if (cloud && selection() === 'members') return accountUi.members(members, selectedMember);
   if (cloud && selection() === 'invite') return accountUi.invite(issuedInvite, issuedInvite && inviteLink(issuedInvite.code));
@@ -795,6 +821,8 @@ function settingsScreen() {
   if (cloud && selection() === 'password') return accountUi.changePassword();
   return title('設定') + `<section class="surface">
     ${cloud ? `<p class="list-row"><span>家族の名前</span><small>${e(home.name)}</small></p>` : ''}
+    <a class="list-row allergy-entry" href="#${allergyRoute}">${icon('shield')}<span>アレルギー・苦手な食材</span>
+    <small>${e(restrictionsSummary(getState().people))}</small>${icon('chevron-right')}</a>
     <a class="list-row" href="#settings/family">${icon('users')}<span>家族</span>${icon('chevron-right')}</a>
     <a class="list-row" href="#settings/staples"><span>いつもある調味料</span>${icon('chevron-right')}</a>
     ${cloud ? `<a class="list-row" href="#settings/account"><span>アカウント</span>${icon('chevron-right')}</a>
@@ -818,13 +846,15 @@ function staplesScreen() {
 
 function familyScreen() {
   const people = getState().people;
+  if (!profileId && location.hash === '#settings/family/add') profileId = 'new';
   const selected = people.find(person => person.id === profileId);
   const form = profileId ? profileForm(selected ?? {}) : '';
   return `<a class="back" href="#settings">${icon('chevron-left')}設定</a>` + title('家族') +
     (cloud && !form ? `<section><h2>アカウント</h2><a class="list-row surface" href="#settings/members"><span>家族のメンバー</span>${icon('chevron-right')}</a></section>` : '') +
     (form ? '' : '<h2 class="screen-section">食事を作る相手</h2>') +
     (form || `<div class="surface">${people.map(person => `<button class="list-row" data-action="edit-person" data-id="${e(person.id)}">
-      <span>${e(person.name)}<small class="block muted">${person.inMenu === false ? '献立の人数に含めない' : e((person.goals ?? []).map(goal => GOALS[goal]).join('・'))}</small></span>
+      <span>${e(person.name)}<small class="block muted">${person.inMenu === false ? '献立の人数に含めない' : e((person.goals ?? []).map(goal => GOALS[goal]).join('・'))}</small>
+      ${person.allergies?.length ? `<small class="block muted">アレルギー：${e(person.allergies.join('・'))}</small>` : ''}</span>
       ${icon('chevron-right')}</button>`).join('')}
       <button class="list-row" data-action="add-person">${icon('plus')}<span>家族を追加</span>${icon('chevron-right')}</button></div>`) +
     (people.length && !form ? referenceSection(people) : '');
@@ -847,10 +877,66 @@ function chips(name, labels, chosen = []) {
     value="${e(key)}" ${chosen.includes(key) ? 'checked' : ''}><span>${e(label)}</span></label>`).join('')}</div>`;
 }
 
+function allergiesScreen() {
+  const people = getState().people;
+  const segment = location.hash.split('/')[2];
+  const selected = people.find(person => encodeURIComponent(person.id) === segment);
+  if (selected) return `<a class="back" href="#${allergyRoute}">${icon('chevron-left')}アレルギー・苦手な食材</a>
+    ${title(e(selected.name))}<form class="surface settings-form allergy-form" data-form="allergies" data-person="${e(selected.id)}">
+    ${allergyFields(selected)}
+    <div class="actions"><button class="primary">保存する</button></div></form>`;
+  const tags = (values, label) => `<div class="allergy-card-tags"><small>${label}</small>
+    ${values?.length ? values.map(word=>`<span class="allergy-tag">${e(word)}</span>`).join('') : '<span class="muted">未登録</span>'}</div>`;
+  return `<a class="back" href="#settings">${icon('chevron-left')}設定</a>` + '<header class="page-head allergy-page-head"><h1><span>アレルギー・</span><span>苦手な食材</span></h1></header>' +
+    (people.length ? `<ul class="plain allergy-people">${people.map(person=>`<li><a class="surface allergy-card"
+      href="#${allergyRoute}/${encodeURIComponent(person.id)}">
+      <div class="allergy-card-heading"><strong>${e(person.name)}</strong>${icon('chevron-right')}</div>
+      ${tags(person.allergies,'アレルギー')}${tags(person.dislikes,'苦手な食材')}</a></li>`).join('')}</ul>` :
+      `<section class="surface allergy-card"><p>先に家族を追加してください。</p>
+      <a class="quiet" href="#settings/family/add">家族を追加</a></section>`);
+}
+
+function allergyFields(person) {
+  const choices = [...requiredAllergens,...recommendedAllergens];
+  const exact = person.allergies ?? [];
+  const foodNames = [...new Set(Object.values(catalog).map(([,label])=>label))];
+  return `<fieldset class="allergy-fields"><legend>アレルギー</legend>
+    <section><h3>必ず表示される9品目</h3>${chips('allergy-choice',requiredAllergens.map(label=>[label,label]),exact)}</section>
+    <section><h3>ほかの20品目</h3>${chips('allergy-choice',recommendedAllergens.map(label=>[label,label]),exact)}</section>
+    ${field('一覧にないアレルギー',input('allergies',exact.filter(word=>!choices.includes(word)).join('、'),
+      'maxlength="200" placeholder="複数は「、」で区切る"'))}</fieldset>
+    <fieldset class="allergy-fields"><legend>苦手な食材</legend>
+    <details ${person.dislikes?.some(word=>foodNames.includes(word))?'open':''}>${sectionRow('候補から選ぶ')}
+    ${chips('dislike-choice',foodNames.map(label=>[label,label]),person.dislikes)}</details>
+    ${field('一覧にない苦手な食材',input('dislikes',person.dislikes?.filter(word=>!foodNames.includes(word)).join('、'),
+      'maxlength="200" placeholder="複数は「、」で区切る"'))}</fieldset>`;
+}
+
+async function confirmUnmatchedAllergies(words) {
+  const uncertain = unmatchedAllergies(words,catalog);
+  if (!uncertain.length) return true;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'sheet allergy-confirm';
+  dialog.setAttribute('aria-labelledby','unknown-allergy-title');
+  dialog.innerHTML = `<div class="sheet-head"><h2 id="unknown-allergy-title">アレルギーの入力を確認</h2></div>
+    <p>「${e(uncertain.join('、'))}」は材料と照合できません。このままだと献立が表示されません。</p>
+    <div class="actions"><button class="primary" type="button" data-choice="edit" autofocus>直す</button>
+    <button class="quiet" type="button" data-choice="save">このまま保存</button></div>`;
+  dialog.addEventListener('click',event=>{
+    const button = event.target.closest('[data-choice]');
+    if (button) dialog.close(button.dataset.choice);
+  });
+  document.body.append(dialog);
+  const decision = new Promise(resolve=>dialog.addEventListener('close',()=>{
+    const save = dialog.returnValue === 'save';
+    dialog.remove();
+    resolve(save);
+  },{once:true}));
+  dialog.showModal();
+  return decision;
+}
+
 function profileForm(person) {
-  const all = [...new Set([...firstAllergies, 'カシューナッツ', ...allergyOptions])];
-  const exact = (person.allergies ?? []).map(word => all.find(label => word === label) ?? word);
-  const candidateFoods = [...new Set(Object.values(catalog).map(([,label]) => label))];
   return `<form class="surface settings-form" data-form="profile"><h2>${person.id ? '家族の設定' : '家族を追加'}</h2>
     ${field('名前', input('name', person.name, 'maxlength="40" required'))}
     ${field('年齢', input('age', person.age, 'type="number" min="0" max="130" required inputmode="numeric"'))}
@@ -859,13 +945,7 @@ function profileForm(person) {
     ${field('体重（kg）', input('weight', person.weight, 'type="number" min="1" max="450" step="0.1" required'))}
     ${field('ふだんの運動量', select('activity', activityChoices, person.activity || 'medium'))}
     <fieldset><legend>目的</legend>${chips('goals', Object.entries(GOALS), person.goals)}</fieldset>
-    <fieldset><legend>アレルギー</legend>${chips('allergy-choice', firstAllergies.map(label => [label,label]), exact)}
-    <details ${exact.some(word => !firstAllergies.includes(word)) ? 'open' : ''}>${sectionRow('ほかの品目')}
-    ${chips('allergy-choice', all.slice(firstAllergies.length).map(label => [label,label]), exact)}
-    ${field('一覧にないアレルギー', input('allergies', exact.filter(word => !all.includes(word)).join('、'), 'maxlength="200" placeholder="複数あるときは「、」で区切る"'))}</details></fieldset>
-    <fieldset><legend>苦手な食材</legend><details ${person.dislikes?.length ? 'open' : ''}>${sectionRow('候補から選ぶ')}
-    ${chips('dislike-choice', candidateFoods.map(label => [label,label]), person.dislikes)}
-    ${field('一覧にない食材', input('dislikes', person.dislikes?.filter(word => !candidateFoods.includes(word)).join('、'), 'maxlength="200"'))}</details></fieldset>
+    ${allergyFields(person)}
     ${person.id ? `<label class="toggle-row"><span>献立の人数に含める</span><input type="checkbox" name="inMenu" ${person.inMenu !== false ? 'checked' : ''}></label>` : ''}
     <div class="actions"><button class="primary">保存する</button><button type="button" class="quiet" data-action="cancel-person">キャンセル</button></div></form>`;
 }
@@ -1403,7 +1483,11 @@ app.addEventListener('click', event => {
     }),
     'add-person': () => { profileId = 'new'; render(); },
     'edit-person': () => { profileId = id; render(); },
-    'cancel-person': () => { profileId = null; render(); },
+    'cancel-person': () => {
+      profileId = null;
+      if (location.hash === '#settings/family/add') go(allergyRoute);
+      else render();
+    },
     'finish-guide': () => work(async () => { await save({ ...getState(), onboardingDone: true }); render(); }),
     'storage-tab': () => { storageTab = id; stockId = null; render(); },
     'add-stock': () => go('stock/add'),
@@ -1831,19 +1915,29 @@ app.addEventListener('submit', event => {
     } else if (action === 'meal' && mealEditor) {
       await changeMealPhoto(mealEditor);
       return;
-    } else if (action === 'profile') {
+    } else if (action === 'allergies' || action === 'profile') {
+      const restrictions = restrictionsFromForm(fields);
+      if (!await confirmUnmatchedAllergies(restrictions.allergies) || !form.isConnected) return;
+      if (action === 'allergies') {
+        const id = form.dataset.person;
+        const people = getState().people.map(person=>person.id===id?{...person,...restrictions}:person);
+        await save({ ...getState(), people });
+        go(allergyRoute);
+        alertUser('アレルギー・苦手な食材を保存しました。');
+        return;
+      }
       const id = profileId === 'new' ? crypto.randomUUID() : profileId;
       const person = { id, name: value('name').trim(), age: Number(value('age')),
         sex: value('sex'), height: Number(value('height')), weight: Number(value('weight')),
         activity: value('activity'), goals: fields.getAll('goals'),
-        dislikes: [...new Set([...fields.getAll('dislike-choice'), ...tokens(value('dislikes'))])],
-        allergies: [...new Set([...fields.getAll('allergy-choice'), ...tokens(value('allergies'))])],
+        ...restrictions,
         inMenu: profileId === 'new' || fields.has('inMenu') };
       if (!person.name) throw new Error('名前を入力してください。');
       const people = getState().people.some(item => item.id === id) ?
         getState().people.map(item => item.id === id ? person : item) : [...getState().people, person];
       await save({ ...getState(), people });
       profileId = null;
+      if (location.hash === '#settings/family/add') go(allergyRoute);
       alertUser('家族の設定を保存しました。');
     } else if (action === 'stock') {
       const id = stockId === 'new' ? crypto.randomUUID() : stockId;

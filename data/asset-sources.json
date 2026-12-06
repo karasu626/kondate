@@ -11,6 +11,16 @@
     "url": "https://github.com/microsoft/fluentui-emoji/tree/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets",
     "notice": "art/LICENSE"
   },
+  "recipeMeasures": {
+    "note": "すり切りの計量スプーンと標準的な大きさの目安。実際の製品と個体で重さが異なる。だし・豆乳・ポン酢など個別値のない項目は液体の近似。",
+    "sources": [
+      {"name":"古賀市 食材・調味料の量・重さ","url":"https://www.city.koga.fukuoka.jp/recipe/seasoning/"},
+      {"name":"味の素パーク 調味料の目安量","url":"https://park.ajinomoto.co.jp/contents/basic/chomiryo_bunryou/"},
+      {"name":"横浜市緑区 食品の目安重量","url":"https://www.city.yokohama.lg.jp/midori/kenko-iryo-fukushi/kenko_iryo/kenkozukuri/healthmate.files/0025_20230217.pdf#page=3"},
+      {"name":"エスビー食品 調味料の目安重量","url":"https://www.sbfoods.co.jp/recipe/quantity/"},
+      {"name":"ミツカン 計量の基本","url":"https://www.mizkan.co.jp/ouchirecipe/basic/measure/"}
+    ]
+  },
   "originalFoodIllustrations": [
     "tofu",
     "daikon",

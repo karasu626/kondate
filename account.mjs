@@ -23,15 +23,15 @@ export function buildInviteLink(href, code) {
 
 export function accountViews({ title, field, input, icon, escape: e }) {
   const email = autocomplete => field('メールアドレス',
-    input('email', '', `type="email" required autocomplete="${autocomplete}" maxlength="254"`));
-  const password = (label, name, autocomplete) => field(label,
-    input(name, '', `type="password" required autocomplete="${autocomplete}" ${autocomplete === 'new-password' ? 'minlength="8"' : ''}`));
-  const newPasswords = () => password('パスワード（8文字以上）', 'password', 'new-password') +
-    password('パスワード（確認）', 'confirm', 'new-password');
+    input('email', '', `type="email" required placeholder="入力" inputmode="email" autocapitalize="off" autocomplete="${autocomplete}" maxlength="254"`));
+  const password = (label, name, autocomplete, hint = '入力') => field(label,
+    input(name, '', `type="password" required placeholder="${hint}" autocomplete="${autocomplete}" ${autocomplete === 'new-password' ? 'minlength="8"' : ''}`));
+  const newPasswords = () => password('パスワード', 'password', 'new-password', '8文字以上') +
+    password('確認', 'confirm', 'new-password', 'もう一度');
   const submit = action => `<div class="actions"><button class="primary">${action}</button></div>`;
   const link = (path, label) => `<a class="list-row" href="#${path}"><span>${label}</span>${icon('chevron-right')}</a>`;
   const back = path => `<a class="back" href="#${path}">${icon('chevron-left')}戻る</a>`;
-  const form = (name, rows) => `<form class="surface settings-form" data-form="${name}">${rows}</form>`;
+  const form = (name, rows, attrs = '') => `<form class="surface settings-form" data-form="${name}" ${attrs}>${rows}</form>`;
 
   return {
     login: pending => title('ログイン') + (pending ? '<p class="keep-note muted">ログインすると招待された家族に参加します。</p>' : '') +
@@ -76,5 +76,10 @@ export function accountViews({ title, field, input, icon, escape: e }) {
         : '<p class="keep-note muted">招待コードは48時間有効で、1人が参加できます。</p><button class="primary" data-action="issue-invite">招待コードを発行する</button>'),
     account: emailValue => `<a class="back" href="#settings">${icon('chevron-left')}設定</a>` + title('アカウント') +
       `<div class="surface"><p class="list-row"><span>メールアドレス</span><span>${e(emailValue || '')}</span></p></div>`,
+    changePassword: () => back('settings') + title('パスワードを変更') +
+      form('change-password',
+        password('今のパスワード', 'current', 'current-password') +
+        password('新しいパスワード', 'password', 'new-password', '8文字以上') +
+        password('確認', 'confirm', 'new-password', 'もう一度') + submit('変更する'), 'novalidate'),
   };
 }

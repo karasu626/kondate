@@ -33,7 +33,7 @@ const allergyAliases = {
 };
 export const allergyOptions = [...Object.keys(allergyAliases), 'かに', 'そば', '落花生',
   'くるみ', 'カシューナッツ', 'アーモンド', 'あわび', 'いか', 'いくら', 'オレンジ',
-  'キウイフルーツ', '牛肉', 'バナナ', 'マカダミアナッツ', 'もも', 'やまいも',
+  'キウイフルーツ', '牛肉', 'バナナ', 'ピスタチオ', 'マカダミアナッツ', 'もも', 'やまいも',
   'りんご', 'ゼラチン'];
 
 function restriction(word, catalog) {
@@ -45,8 +45,8 @@ function restriction(word, catalog) {
   return { category: category ?? absentCategory, item, query };
 }
 
-export function allergyMatches(recipes, people, catalog) {
-  const allergies = people.flatMap(person => person.allergies ?? []).map(word => restriction(word, catalog));
+export function allergyMatches(recipes, people, catalog, knownCatalog = catalog) {
+  const allergies = people.flatMap(person => person.allergies ?? []).map(word => restriction(word, knownCatalog));
   const unverified = allergies.filter(rule => !rule.category && !rule.item);
   if (unverified.length) return { recipes: [], uncertain: unverified.map(rule => rule.query) };
   return { recipes: recipes.filter(recipe => {
@@ -61,12 +61,15 @@ export function allergyMatches(recipes, people, catalog) {
 export function nutrition(recipe, catalog, master) {
   return Object.fromEntries(Object.keys(NUTRIENTS).map(nutrient => {
     let sum = 0;
+    let measured = false;
     for (const { key, grams } of recipe.ingredients) {
       const value = master[catalog[key]?.[0]]?.[nutrient];
+      if (recipe.custom && (value == null || grams == null)) continue;
       if (value == null) return [nutrient, null];
+      measured = true;
       sum += value * grams / 100;
     }
-    return [nutrient, sum / recipe.servings];
+    return [nutrient, recipe.custom && !measured ? null : sum / recipe.servings];
   }));
 }
 
@@ -80,7 +83,7 @@ const dayMs = 86_400_000;
 
 export function recommendations(recipes, state, catalog, master, today, options = {}) {
   const people = membersForMenu(state.people);
-  const safe = allergyMatches(recipes, state.people, catalog);
+  const safe = allergyMatches(recipes, state.people, catalog, options.knownCatalog);
   const dislikes = people.flatMap(person => person.dislikes ?? []).map(normalized);
   const goals = options.goal ? [options.goal] : [...new Set(people.flatMap(person => person.goals ?? []))];
   const staplesToCheck = new Set(state.staplesToCheck ?? []);
@@ -109,7 +112,7 @@ export function recommendations(recipes, state, catalog, master, today, options 
     const scale = (people.length || recipe.servings) / recipe.servings;
     const required = new Map();
     for (const { key, grams } of recipe.ingredients) {
-      required.set(key, (required.get(key) ?? 0) + grams * scale);
+      required.set(key, grams == null || required.get(key) === null ? null : (required.get(key) ?? 0) + grams * scale);
     }
     const coverage = [...required].map(([key, grams]) => {
       const assumed = Object.hasOwn(PANTRY_STAPLES, key) && !staplesToCheck.has(key);
@@ -133,11 +136,12 @@ export function recommendations(recipes, state, catalog, master, today, options 
   });
   return { recipes: choices.sort((a, b) => Number(a.recent) - Number(b.recent) ||
     b.soonCount - a.soonCount || b.using.length - a.using.length || b.goalMatches - a.goalMatches ||
-    a.minutes - b.minutes),
+    (a.minutes ?? Infinity) - (b.minutes ?? Infinity)),
     uncertain: safe.uncertain, hasStock: stockByKey.size > 0 };
 }
 
 function availableAmount(stores, required) {
+  if (required == null) return { enough: stores.length > 0, unknownAmount: stores.length > 0 };
   let known = 0;
   let unknown = false;
   for (const { grams } of stores) {
@@ -220,8 +224,11 @@ export function monthSummary(state, month) {
   const receipts = state.receipts.filter(receipt => receipt.date.startsWith(month + '-'));
   const food = receipts.reduce((sum, receipt) => sum + receipt.food, 0);
   const other = receipts.reduce((sum, receipt) => sum + receipt.other, 0);
+  const dining = receipts.filter(receipt => receipt.expenseCategory === 'dining').reduce((sum, receipt) => sum + receipt.total, 0);
+  const misc = receipts.filter(receipt => receipt.expenseCategory === 'misc').reduce((sum, receipt) => sum + receipt.total, 0);
   const count = Number(state.meals[month]) || 0;
-  return { receipts, food, other, count, average: count > 0 ? food / count : null };
+  return { receipts, food, other, daily: other - dining - misc, dining, misc, total: food + other,
+    count, average: count > 0 ? food / count : null };
 }
 
 /* MHLW 2025 DRI, adult population reference rows. The iron range shows both menstruation scenarios. */

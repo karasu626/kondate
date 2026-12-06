@@ -28,7 +28,10 @@
       "label": "豚肉（薄切り・切り身）",
       "art": "meat",
       "keys": [
-        "pork"
+        "pork",
+        "porkTrim",
+        "porkBelly",
+        "porkLoin"
       ],
       "names": [
         "豚こま",
@@ -76,7 +79,9 @@
       "id": "beef",
       "label": "牛肉（薄切り・切り身）",
       "art": "meat",
-      "keys": [],
+      "keys": [
+        "beef"
+      ],
       "names": [
         "牛肉",
         "牛こま",
@@ -123,7 +128,11 @@
       "id": "mince",
       "label": "ひき肉",
       "art": "meat",
-      "keys": [],
+      "keys": [
+        "beefMince",
+        "porkMince",
+        "chickenMince"
+      ],
       "names": [
         "ひき肉",
         "挽肉",
@@ -172,7 +181,18 @@
       "art": "fish",
       "keys": [
         "salmon",
-        "mackerel"
+        "mackerel",
+        "cod",
+        "yellowtail",
+        "jack",
+        "sardine",
+        "saury",
+        "swordfish",
+        "bonito",
+        "squid",
+        "octopus",
+        "scallop",
+        "shirasu"
       ],
       "names": [
         "切り身",
@@ -218,7 +238,13 @@
       "label": "小松菜",
       "art": "leaf",
       "keys": [
-        "komatsuna"
+        "komatsuna",
+        "scallion",
+        "chives",
+        "bok",
+        "mizuna",
+        "celery",
+        "shiso"
       ],
       "names": [
         "小松菜"
@@ -264,7 +290,9 @@
       "id": "salad",
       "label": "レタスなど生食用の葉物",
       "art": "leaf",
-      "keys": [],
+      "keys": [
+        "lettuce"
+      ],
       "names": [
         "レタス"
       ],
@@ -286,7 +314,8 @@
       "label": "キャベツ・白菜",
       "art": "leaf",
       "keys": [
-        "cabbage"
+        "cabbage",
+        "napa"
       ],
       "names": [
         "白菜"
@@ -309,7 +338,8 @@
       "label": "ブロッコリー",
       "art": "broccoli",
       "keys": [
-        "broccoli"
+        "broccoli",
+        "cauliflower"
       ],
       "names": [],
       "days": {
@@ -351,7 +381,8 @@
       "label": "大根",
       "art": "daikon",
       "keys": [
-        "daikon"
+        "daikon",
+        "turnip"
       ],
       "names": [
         "大根"
@@ -374,7 +405,10 @@
       "id": "burdock",
       "label": "ごぼう",
       "art": "produce",
-      "keys": [],
+      "keys": [
+        "burdock",
+        "lotus"
+      ],
       "names": [
         "ごぼう"
       ],
@@ -484,7 +518,12 @@
       "art": "edible-mushrooms",
       "keys": [
         "shiitake",
-        "shimeji"
+        "shimeji",
+        "enoki",
+        "eringi",
+        "maitake",
+        "nameko",
+        "mushroom"
       ],
       "names": [
         "きのこ",
@@ -514,7 +553,8 @@
       "art": "dairy",
       "keys": [
         "milk",
-        "yogurt"
+        "yogurt",
+        "soyMilk"
       ],
       "names": [],
       "days": {
@@ -558,7 +598,11 @@
       "art": "tofu",
       "keys": [
         "tofu",
-        "silken"
+        "silken",
+        "atsuage",
+        "aburaage",
+        "ganmo",
+        "okara"
       ],
       "names": [],
       "days": {
@@ -598,7 +642,14 @@
       "id": "processed",
       "label": "ハム・ソーセージ",
       "art": "meat",
-      "keys": [],
+      "keys": [
+        "bacon",
+        "ham",
+        "sausage",
+        "chikuwa",
+        "hanpen",
+        "fishcake"
+      ],
       "names": [
         "ハム",
         "ウインナー",
@@ -648,7 +699,27 @@
         "tuna",
         "salt",
         "sugar",
-        "starch"
+        "starch",
+        "clam",
+        "koya",
+        "kiriboshi",
+        "hijiki",
+        "wakame",
+        "nori",
+        "harusame",
+        "somen",
+        "soba",
+        "pasta",
+        "macaroni",
+        "tomatoCan",
+        "curry",
+        "flour",
+        "oil",
+        "panko",
+        "olive",
+        "sesameoil",
+        "sesame",
+        "vinegar"
       ],
       "names": [],
       "days": {
@@ -688,7 +759,10 @@
       "label": "大豆の水煮",
       "art": "soybeans",
       "keys": [
-        "soybean"
+        "soybean",
+        "chickpea",
+        "lentil",
+        "bamboo"
       ],
       "names": [],
       "days": {
@@ -740,6 +814,260 @@
       "note": "商品表示や保存方法を確認。",
       "avoidFreeze": false,
       "default": "cold"
+    },
+    {
+      "id": "frozenFish",
+      "label": "冷凍魚",
+      "art": "fish",
+      "keys": [
+        "frozenSalmon"
+      ],
+      "names": [
+        "冷凍たら",
+        "冷凍たら切り身",
+        "冷凍めかじき",
+        "冷凍生鮭",
+        "冷凍サーモン"
+      ],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/heya/sodan/1512/01.html"
+      ],
+      "note": "冷凍で保存。解凍後は再冷凍せず早めに加熱。",
+      "avoidFreeze": false,
+      "default": "frozen"
+    },
+    {
+      "id": "frozenVeg",
+      "label": "冷凍野菜",
+      "art": "produce",
+      "keys": [
+        "edamame",
+        "peas",
+        "corn"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/heya/sodan/1512/01.html"
+      ],
+      "note": "冷凍で保存。開封後は袋を密封し、表示の方法で加熱。",
+      "avoidFreeze": false,
+      "default": "frozen"
+    },
+    {
+      "id": "softVeg",
+      "label": "果菜・やわらかい野菜",
+      "art": "produce",
+      "keys": [
+        "eggplant",
+        "pepperGreen",
+        "paprika",
+        "zucchini",
+        "okra",
+        "greenbean",
+        "asparagus",
+        "bitter",
+        "ginger"
+      ],
+      "names": [],
+      "days": {
+        "cold": 3,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/pr/aff/2007/spe1_05.html"
+      ],
+      "note": "乾燥を避け野菜室へ。切ったら早めに使う。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "hardVeg",
+      "label": "いも・かぼちゃ",
+      "art": "produce",
+      "keys": [
+        "pumpkin",
+        "taro",
+        "yam",
+        "sweetpotato",
+        "garlic"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "丸ごとのものは表示に従い冷暗所へ。カット品は冷蔵して早めに使う。",
+      "avoidFreeze": false,
+      "default": "room"
+    },
+    {
+      "id": "packedVeg",
+      "label": "水煮・パック食品",
+      "art": "dry-goods",
+      "keys": [
+        "konjac",
+        "shirataki",
+        "dashi",
+        "napaPickled"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "包装の保存温度と期限を確認。開封後は早めに使う。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "freshNoodle",
+      "label": "蒸し麺・生麺",
+      "art": "noodles",
+      "keys": [
+        "yakisoba",
+        "udon"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "商品表示に従い、開封したら早めに加熱。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "bread",
+      "label": "食パン",
+      "art": "dry-goods",
+      "keys": [
+        "bread"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "袋の表示を優先。開封後は早めに食べる。",
+      "avoidFreeze": false,
+      "default": "room"
+    },
+    {
+      "id": "cheese",
+      "label": "チーズ・バター",
+      "art": "dairy",
+      "keys": [
+        "cheese",
+        "butter"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "冷蔵し、開封後の扱いは商品表示を確認。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "condiment",
+      "label": "開封後に冷蔵する調味料",
+      "art": "seasoning",
+      "keys": [
+        "lemon",
+        "mayo",
+        "ketchup",
+        "worcestershire",
+        "oysterSauce",
+        "douban",
+        "mirin",
+        "miso",
+        "soy"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "開封前後の保存場所と期限は商品表示を優先。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "fruit",
+      "label": "りんご・みかん",
+      "art": "produce",
+      "keys": [
+        "apple",
+        "mandarin"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/pr/aff/2007/spe1_05.html"
+      ],
+      "note": "傷んだ実を分け、野菜室で保存。表示があれば従う。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "banana",
+      "label": "バナナ",
+      "art": "banana",
+      "keys": [
+        "banana"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/pr/aff/2007/spe1_05.html"
+      ],
+      "note": "冷やしすぎを避け、表示や熟し具合を確認。",
+      "avoidFreeze": false,
+      "default": "room"
     }
   ]
 }

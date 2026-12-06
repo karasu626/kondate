@@ -70,6 +70,40 @@ export class Supabase {
     this.storeSession(session);
   }
 
+  async changePassword(current, password, confirm) {
+    if (!current) throw new Error('今のパスワードを入力してください。');
+    if ([...password].length < 8) throw new Error('新しいパスワードは8文字以上で入力してください。');
+    if (password !== confirm) throw new Error('新しいパスワードと確認が一致しません。');
+    if (current === password) throw new Error('今のパスワードと異なるものを入力してください。');
+    const account = await this.account();
+    if (!account?.email || !account.id) throw new Error('ログインし直してからお試しください。');
+    let verified;
+    try {
+      verified = await this.request('/auth/v1/token?grant_type=password', {
+        method: 'POST', authenticated: false, value: { email: account.email, password: current },
+      });
+    } catch (error) {
+      if (error.code === 'invalid_credentials' || error.status === 401) {
+        throw new Error('今のパスワードが違います。');
+      }
+      throw error;
+    }
+    if (verified?.user?.id !== account.id || !verified.access_token || !verified.refresh_token) {
+      throw new Error('アカウントを確認できませんでした。');
+    }
+    try {
+      const user = await this.updateRecoveredPassword(verified.access_token, password);
+      this.storeSession({ ...verified, user: user ?? verified.user });
+    } catch (error) {
+      if (['reauthentication_needed', 'reauthentication_not_valid', 'current_password_required'].includes(error.code)) {
+        throw new Error('認証設定により追加の本人確認が必要です。パスワードは変更されていません。');
+      }
+      if (error.code === 'same_password') throw new Error('今のパスワードと異なるものを入力してください。');
+      if (error.code === 'weak_password') throw new Error('別のパスワードを入力してください。新しいパスワードの強度が不足しています。');
+      throw error;
+    }
+  }
+
   async signup(email, password) {
     const session = await this.request('/auth/v1/signup',
       { method: 'POST', value: { email, password }, authenticated: false });
@@ -150,6 +184,30 @@ export class Supabase {
   removeMember(id) { return this.rpc('remove_household_member', { member_id: id }); }
   memberships() { return this.request('/rest/v1/households?select=id'); }
   cookedRecipes() { return this.request('/rest/v1/cooked_recipes?select=recipe_id,cooked_at,photo_path'); }
+
+  familyRecipes() {
+    return this.request('/rest/v1/family_recipes?select=id,status,body,transcript,photo_path,revision&order=id.desc');
+  }
+
+  async scanRecipe(file) {
+    const upload = crypto.randomUUID();
+    const id = await this.rpc('reserve_family_recipe_scan', { upload });
+    await this.request('/storage/v1/object/receipts-private/' + this.home.id + '/recipes/' + upload,
+      { method: 'POST', binary: file });
+    await this.queueRecipeScan(id);
+    return id;
+  }
+
+  queueRecipeScan(id) { return this.rpc('queue_family_recipe_scan', { recipe: id }); }
+
+  saveRecipe(row, body, photo, confirmed) {
+    return this.rpc('save_family_recipe', { recipe: row?.id ?? null, expected: row?.revision ?? null,
+      details: body, photo, confirmed });
+  }
+
+  deleteRecipe(row) {
+    return this.rpc('delete_family_recipe', { recipe: row.id, expected: row.revision });
+  }
 
   recordRecipe(id, changed = false, expected = null, next = null) {
     return this.rpc('record_cooked_recipe', { recipe: id, change_photo: changed,

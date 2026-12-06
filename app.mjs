@@ -1,10 +1,14 @@
 import config from './config.js';
+import { familyBadge, familyRecipeDetail, familyRecipesForMenu, familyRecipeViews, editorBody, matchingIngredients, predictedBadge, recipePredictionValue,
+  remainingRecipePredictions, removeRecipePredictionRow } from './family-recipes.mjs';
 import { accountViews, inviteJoinError, buildInviteLink, displayDateTime } from './account.mjs';
 import { resizeMealPhoto, mealSearchLinks } from './photo.mjs';
 import { places, storageRule, remainingDays, estimateExpiry, freezeStock, printedWeight, receiptIngredientKey } from './shelf.mjs';
 import { Local, Supabase } from './storage.mjs';
+import { foodCategories, expenseCategories, manualCandidates, createManualItem, editedManualItem,
+  addExpense, saveManualBatch, stockGroups } from './manual.mjs';
 import { GOALS, NUTRIENTS, PANTRY_STAPLES, allergyOptions, ingredientKey, tokens, recommendations,
-  registerReceipt, monthSummary, adultReference, membersForMenu, suggestedFoodTax, knownReceiptItem, validJan } from './model.mjs';
+  registerReceipt, monthSummary, adultReference, membersForMenu, normalized, suggestedFoodTax, knownReceiptItem, validJan } from './model.mjs';
 
 const app = document.querySelector('#app');
 const nav = document.querySelector('#nav');
@@ -19,8 +23,15 @@ const sexChoices = { female: '女性', male: '男性', other: 'その他', priva
 const activityChoices = { low: '少なめ', medium: 'ふつう', high: '多め' };
 const formats = { 'image/png': true, 'image/jpeg': true, 'image/webp': true, 'image/heic': true, 'image/heif': true };
 const maxImage = 12 * 1024 * 1024;
-let catalog, master, recipes, shelf, assetSources, home, draft, profileId, stockId, jobs = [];
+let catalog, master, recipes, shelf, assetSources, categoryMap, home, draft, profileId, stockId, jobs = [];
 let storageTab = 'cold';
+let captureOpen = false;
+let manualQuery = '';
+let manualCategory = 'favorite';
+let manualEntries = [];
+let manualEditId = null;
+let manualBatchId = null;
+let expenseId = null;
 let scanInProgress = false;
 let previewUrl = '';
 let previewId = '';
@@ -38,6 +49,12 @@ let recoveryInfo = null;
 let pendingInvite = cloud ? sessionStorage.getItem(inviteKey) ?? '' : '';
 let issuedInvite, account, members, selectedMember, mealEditor;
 let refreshInProgress = false;
+let familyRows = [];
+let familyLoaded = false;
+let familyFilter = 'all';
+let familySheet;
+let familyEditor;
+let measures;
 const cooked = new Map();
 const photoUrls = new Map();
 
@@ -68,7 +85,9 @@ const options = (items, chosen) => Object.entries(items).map(([value, label]) =>
 const select = (name, items, chosen, attrs = '') =>
   `<select name="${name}" hidden ${attrs}>${options(items, chosen)}</select>`;
 const input = (name, value = '', attrs = '') => `<input name="${name}" value="${e(value)}" ${attrs}>`;
-const named = (key, fallback = '') => catalog[key]?.[1] ?? fallback;
+const named = (key, fallback = '') => catalog[key]?.[1] ??
+  (key?.startsWith('family:') ? familyRows.flatMap(row => row.body?.ingredients ?? [])
+    .find(row => normalized(row.name) === key.slice(7))?.name : undefined) ?? fallback;
 const ingredientOptions = () => Object.fromEntries([['', '選んでください'],
   ...Object.entries(catalog).map(([key, [, label]]) => [key, label])]);
 const empty = (description, action = '') => `<div class="empty"><p>${description}</p>${action}</div>`;
@@ -212,11 +231,19 @@ function clearSharedData() {
   draft = null;
   profileId = null;
   stockId = null;
+  clearManual();
+  captureOpen = false;
+  expenseId = null;
   members = null;
   issuedInvite = null;
   selectedMember = null;
   pausedDrafts.clear();
   cooked.clear();
+  familyRows = [];
+  familyLoaded = false;
+  familyFilter = 'all';
+  familySheet = null;
+  closeFamilyEditor();
   for (const url of photoUrls.values()) URL.revokeObjectURL(url);
   photoUrls.clear();
   closeMealEditor();
@@ -324,9 +351,11 @@ function closeMealEditor() {
   mealEditor = null;
 }
 
+const recipePhoto = id => familyRows.find(row => row.id === id)?.photo_path ?? cooked.get(id)?.photo_path;
+
 function applyPhotoUrls() {
   for (const frame of app.querySelectorAll('[data-meal-id]')) {
-    const path = cooked.get(Number(frame.dataset.mealId))?.photo_path;
+    const path = recipePhoto(Number(frame.dataset.mealId));
     const url = photoUrls.get(path);
     const photo = frame.querySelector('.meal-photo');
     const fallback = frame.querySelector('.hero-art');
@@ -350,17 +379,17 @@ async function refreshCooked() {
   cooked.clear();
   for (const row of rows) cooked.set(row.recipe_id,row);
   if (orderChanged && path() === 'menu' && !selection() && !busy) render();
-  const alive = new Set(rows.map(row => row.photo_path));
+  const alive = new Set([...rows, ...familyRows].map(row => row.photo_path));
   for (const [path, url] of photoUrls) {
     if (!alive.has(path)) { URL.revokeObjectURL(url); photoUrls.delete(path); }
   }
   await Promise.all([...app.querySelectorAll('[data-meal-id]')].map(async frame => {
-    const path = cooked.get(Number(frame.dataset.mealId))?.photo_path;
+    const path = recipePhoto(Number(frame.dataset.mealId));
     if (!path || photoUrls.has(path)) return;
     try {
       const image = await repository.downloadPhoto(path);
       if (epoch === jobEpoch && !photoUrls.has(path) &&
-          [...cooked.values()].some(record => record.photo_path === path)) photoUrls.set(path, URL.createObjectURL(image));
+          [...cooked.values(), ...familyRows].some(record => record.photo_path === path)) photoUrls.set(path, URL.createObjectURL(image));
     } catch { /* A missing or revoked image uses the ingredient illustrations. */ }
   }));
   if (epoch === jobEpoch) applyPhotoUrls();
@@ -382,7 +411,7 @@ async function refreshShared() {
       }
       return;
     }
-    await Promise.all([refreshJobs(), refreshCooked()]);
+    await Promise.all([refreshJobs(), refreshCooked(), refreshFamilyRecipes()]);
   } catch (error) {
     if (repository.session) throw error;
     home = null;
@@ -414,15 +443,124 @@ function onboarding() {
     <button class="quiet" data-action="finish-guide">閉じる</button></section>`;
 }
 
+function closeFamilyEditor() {
+  if (familyEditor?.upload?.url) URL.revokeObjectURL(familyEditor.upload.url);
+  familyEditor = null;
+}
+
+function privateViews() { return familyRecipeViews({ e, icon, field, input, select, title, catalog }); }
+
+async function refreshFamilyRecipes(force = false) {
+  const epoch = jobEpoch;
+  const rows = await repository.familyRecipes();
+  if (epoch !== jobEpoch) return;
+  if (familyLoaded && !force && JSON.stringify(rows) === JSON.stringify(familyRows)) return;
+  const current = selection();
+  const prior = familyRows.find(row => current === 'import-' + row.id);
+  familyRows = rows;
+  familyLoaded = true;
+  if (path() !== 'menu' || busy || familyEditor || familySheet) return;
+  const nowReady = rows.some(row => current === 'import-' + row.id && ['review','failed'].includes(row.status));
+  if (!current || current === 'recipes' || /^\d+$/.test(current) || current.startsWith('edit-') ||
+      (current.startsWith('import-') && (!prior || nowReady))) render();
+  if (app.querySelector('[data-meal-id]')) await refreshCooked();
+}
+
+function openFamilyEditor(row, route) {
+  if (familyEditor?.route !== route) {
+    closeFamilyEditor();
+    const data = row?.body;
+    const markers = row?.status === 'saved'
+      ? Object.fromEntries((Array.isArray(data?.predictedFields) ? data.predictedFields : [])
+        .filter(path => typeof path === 'string').map(path => [path, '']))
+      : data?.predictions ?? {};
+    familyEditor = { row, route, body: {
+      name: data?.name ?? '', category: data?.category ?? 'main', servings: data?.servings ?? '',
+      minutes: data?.minutes ?? '', ingredients: data?.ingredients?.length ? structuredClone(data.ingredients) : [{ name:'', amount:'' }],
+      steps: data?.steps?.length ? [...data.steps] : [''],
+    }, predictions: {}, lastPrediction: null };
+    familyEditor.predictions = Object.fromEntries(Object.entries(markers).filter(([path, original]) =>
+      typeof original === 'string' && recipePredictionValue(familyEditor.body,path) != null));
+  }
+  return privateViews().editor(familyEditor, familySheet === 'delete');
+}
+
+function captureFamilyEditor() {
+  const form = app.querySelector('[data-form="private-recipe"]');
+  if (!familyEditor || !form) return;
+  const checked = form.elements.confirmed?.checked;
+  const edited = editorBody(form);
+  familyEditor.predictions = remainingRecipePredictions(familyEditor.predictions, familyEditor.body, edited);
+  familyEditor.body = edited;
+  familyEditor.confirmed = checked;
+}
+
+function renderFamilyEditor() {
+  render();
+  if (familyEditor?.confirmed) app.querySelector('[name="confirmed"]').checked = true;
+}
+
+function updateRecipeCandidates(input) {
+  const row = input.closest('.private-ingredient');
+  const warning = row.querySelector('.recipe-warning');
+  warning.hidden = !(familyEditor?.row && familyEditor.row.status !== 'saved' &&
+    input.value.trim() && !ingredientKey(input.value,catalog));
+  const box = row.querySelector('.recipe-candidates');
+  const hits = matchingIngredients(input.value,catalog);
+  box.innerHTML = hits.map(({ key, name }) => `<li><button type="button" class="list-row"
+    data-action="private-use-ingredient" data-id="${e(key)}">${e(name)}</button></li>`).join('');
+  box.hidden = !hits.length;
+}
+
+function modifyFamilyRows(key, index) {
+  captureFamilyEditor();
+  const rows = familyEditor.body[key];
+  if (index == null) rows.push(key === 'steps' ? '' : {name:'',amount:''});
+  else if (rows.length > 1) {
+    rows.splice(index,1);
+    familyEditor.predictions = removeRecipePredictionRow(familyEditor.predictions,key,index);
+    familyEditor.lastPrediction = null;
+  }
+  renderFamilyEditor();
+  if (index == null) [...app.querySelectorAll(key === 'steps' ? '[name="step"]' : '[name="ingredient"]')].at(-1)?.focus();
+}
+
+function updateEditedPrediction(target) {
+  const field = target.closest('[data-prediction-field]');
+  if (!field?.hasAttribute('data-predicted') || !familyEditor) return;
+  const path = field.dataset.predictionField;
+  const value = recipePredictionValue(editorBody(target.form),path);
+  if (String(value) === String(recipePredictionValue(familyEditor.body,path))) return;
+  delete familyEditor.predictions[path];
+  field.removeAttribute('data-predicted');
+  field.querySelector('[data-prediction-mark]')?.remove();
+  const count = Object.keys(familyEditor.predictions).length;
+  const label = app.querySelector('[data-prediction-count]');
+  if (label) label.textContent = count;
+  const next = app.querySelector('[data-action="private-next-prediction"]');
+  if (next) next.hidden = count === 0;
+}
+
+function nextRecipePrediction() {
+  const fields = [...app.querySelectorAll('[data-predicted]')];
+  if (!familyEditor || !fields.length) return;
+  const index = fields.findIndex(field => field.id === familyEditor.lastPrediction);
+  const selected = fields[(index+1) % fields.length];
+  familyEditor.lastPrediction = selected.id;
+  selected.scrollIntoView({ block:'center' });
+  selected.querySelector('input, textarea, .choice-trigger')?.focus({ preventScroll:true });
+}
+
 function mealFacts(recipe) {
-  return `<p class="facts"><span>${recipe.minutes}分</span>${recipe.nutrients.kcal == null ? '' :
+  return `<p class="facts">${recipe.minutes ? `<span>${recipe.minutes}分</span>` : ''}${recipe.nutrients.kcal == null ? '' :
     `<span>1人分 ${Math.round(recipe.nutrients.kcal)}kcal</span>`}
     ${recipe.coverage.some(item => item.thaw) ? `<span>${icon('snowflake')} 解凍が必要</span>` : ''}</p>`;
 }
 
 function menuChoices() {
   const cookedAt = Object.fromEntries([...cooked].map(([id, detail]) => [id, detail.cooked_at]));
-  return recommendations(recipes, getState(), catalog, master, today(), { cookedAt });
+  const family = familyRecipesForMenu(familyRows, catalog, master, measures);
+  return recommendations([...recipes, ...family.recipes], getState(), family.catalog, master, today(), { cookedAt, knownCatalog: catalog });
 }
 
 function ingredientStrip(recipe) {
@@ -451,7 +589,7 @@ function recipeSuggestion(recipe, featured = false) {
   return `<a class="${featured ? 'hero surface fridge-hero' : 'list-row fridge-recipe'}" href="#menu/${recipe.id}">
     <div class="recipe-suggestion">
       ${ingredientStrip(recipe)}
-      ${featured ? `<h3>${e(recipe.name)}</h3>` : `<strong>${e(recipe.name)}</strong>`}
+      ${featured ? `<h3>${e(recipe.name)}</h3>` : `<strong>${e(recipe.name)}</strong>`}${recipe.custom ? familyBadge : ''} ${recipe.predictedFields?.length ? predictedBadge : ''}
       ${missing ? `<span class="one-missing">${icon('plus')}${ingredientArt(missing)}<span>${e(missingLabel)}</span></span>` : ''}
       ${expiryHints(recipe)}${mealFacts(recipe)}
     </div>
@@ -465,12 +603,40 @@ function recipeSuggestions(items) {
 }
 
 function menuScreen() {
+  const route = selection();
+  if (route === 'recipes') return privateViews().collection(recipes, familyRows, familyFilter, familySheet, cloud);
+  if (cloud && route === 'write-recipe') return openFamilyEditor(null, route);
+  if (cloud && route === 'scan-recipe') return privateViews().photo();
+  if (cloud && route === 'scan-wait') return privateViews().scanning();
+  if (cloud && route.startsWith('import-')) {
+    const row = familyRows.find(row => 'import-' + row.id === route && row.status !== 'saved');
+    if (row?.status === 'uploading') {
+      return privateViews().scanning(false, true);
+    }
+    if (row && ['review','failed'].includes(row.status)) return openFamilyEditor(row, route);
+    return privateViews().scanning(familyLoaded && !row);
+  }
+  if (cloud && route.startsWith('edit-')) {
+    const row = familyRows.find(row => 'edit-' + row.id === route && row.status === 'saved');
+    if (row) return openFamilyEditor(row, route);
+  }
   const result = menuChoices();
-  const current = result.recipes.find(recipe => String(recipe.id) === selection());
+  const current = result.recipes.find(recipe => String(recipe.id) === route);
   if (current) return recipeScreen(current);
+  if (/^\d+$/.test(route)) {
+    const family = familyRecipesForMenu(familyRows, catalog, master, measures);
+    const saved = family.recipes.find(recipe => String(recipe.id) === route);
+    if (saved) return recipeScreen(familyRecipeDetail(saved, family.catalog, master));
+    const built = recipes.find(recipe => String(recipe.id) === route);
+    if (built) {
+      const detail = recommendations([built], { ...getState(), people: [] }, catalog, master, today()).recipes[0];
+      return recipeScreen(detail);
+    }
+    return privateViews().scanning(familyLoaded || !cloud);
+  }
   const [first, ...others] = result.recipes.filter(recipe => recipe.missing.length === 0);
   const near = result.hasStock ? result.recipes.filter(recipe => recipe.missing.length === 1) : [];
-  return title('献立') + `<section class="screen-section fridge-menu" aria-labelledby="ready-heading">
+  return `<header class="page-head private-head"><h1>献立</h1><a class="quiet" href="#menu/recipes">レシピ集</a></header><section class="screen-section fridge-menu" aria-labelledby="ready-heading">
     <h2 id="ready-heading">今あるもので作れる（${first ? others.length + 1 : 0}品）</h2>
     <div id="receipt-notice" aria-live="polite">${receiptsNotice()}</div>
     ${result.uncertain.length ? empty('照合できないアレルギーがあるため、献立を表示できません。',
@@ -518,13 +684,15 @@ function nutrientSection(recipe) {
       const actual = recipe.nutrients[key];
       return `<div class="nutrient"><div><dt>${label}</dt><dd>${actual == null ? '—' : `${decimal(actual)} ${unit}`}</dd></div></div>`;
     }).join('')}</dl></details>
+    ${recipe.partialNutrition ? '<p class="muted">一部の材料は計算に入っていません</p>' : ''}
     <p class="muted">出典：日本食品標準成分表（八訂）増補2023年</p>
     </div></section>`;
 }
 
 function recipeScreen(recipe) {
-  const servings = membersForMenu(getState().people).length || recipe.servings;
-  return `<a class="back" href="#menu">${icon('chevron-left')}献立</a>` +
+  const servings = recipe.custom ? recipe.servings : membersForMenu(getState().people).length || recipe.servings;
+  const row = familyRows.find(row => row.id === recipe.id);
+  return recipe.custom ? privateRecipeScreen(recipe, row, servings) : `<a class="back" href="#menu">${icon('chevron-left')}献立</a>` +
     `<header class="page-head recipe-title"><h1 aria-label="${e(recipe.name)}">${[...(wordSegments?.segment(recipe.name) ?? [{segment:recipe.name}])]
       .map(({segment}) => `<span>${e(segment)}</span>`).join('')}</h1></header>` +
     `<div class="recipe-meta">${mealFacts(recipe)}</div><div class="surface">${mealArt(recipe)}</div>
@@ -537,12 +705,27 @@ function recipeScreen(recipe) {
     ${searchOptions(recipe)}`;
 }
 
+function privateRecipeScreen(recipe, row, servings) {
+  return `<a class="back" href="#menu/recipes">${icon('chevron-left')}レシピ集</a>
+    <header class="page-head recipe-title"><h1>${e(recipe.name)}</h1>${familyBadge} ${recipe.predictedFields?.length ? predictedBadge : ''}</header>
+    <div class="recipe-meta">${mealFacts(recipe)}</div><div class="surface">${mealArt(recipe)}</div>
+    ${nutrientSection(recipe)}
+    <section class="screen-section"><h2>材料 <small>${servings}人分</small></h2><ul class="surface plain">
+    ${recipe.ingredients.map(item => `<li class="list-row"><span>${e(item.name)}</span><span>${e(item.amount)}</span></li>`).join('')}</ul>
+    <p class="muted">${recipe.allergens.length ? 'アレルゲン　' + e(recipe.allergens.join('、')) + '。' : ''}アレルゲンは材料や原材料表示を確認してください。</p></section>
+    <section class="screen-section"><h2>作り方</h2><ol class="surface steps">${recipe.steps.map(step => `<li>${e(step)}</li>`).join('')}</ol></section>
+    <div class="screen-section surface"><a class="list-row" href="#menu/edit-${row.id}">レシピを編集${icon('chevron-right')}</a>
+    <button type="button" class="list-row" data-action="private-ask-delete">レシピを削除</button></div>
+    ${familySheet === 'delete' ? privateViews().deleteDialog(row) : ''}`;
+}
+
 function settingsScreen() {
   if (selection() === 'family') return familyScreen();
   if (selection() === 'staples') return staplesScreen();
   if (cloud && selection() === 'members') return accountUi.members(members, selectedMember);
   if (cloud && selection() === 'invite') return accountUi.invite(issuedInvite, issuedInvite && inviteLink(issuedInvite.code));
   if (cloud && selection() === 'account') return accountUi.account(account?.email);
+  if (cloud && selection() === 'password') return accountUi.changePassword();
   return title('設定') + `<section class="surface">
     ${cloud ? `<p class="list-row"><span>家族の名前</span><small>${e(home.name)}</small></p>` : ''}
     <a class="list-row" href="#settings/family">${icon('users')}<span>家族</span>${icon('chevron-right')}</a>
@@ -550,7 +733,8 @@ function settingsScreen() {
     ${cloud ? `<a class="list-row" href="#settings/account"><span>アカウント</span>${icon('chevron-right')}</a>
     <a class="list-row" href="#settings/invite"><span>家族を招待</span>${icon('chevron-right')}</a>
     <button class="list-row" type="button" data-action="logout">ログアウト</button>` : ''}
-    </section>`;
+    </section>` + (cloud ? `<section class="screen-section"><h2>アカウントの設定</h2>
+    <div class="surface"><a class="list-row" href="#settings/password"><span>パスワードを変更</span>${icon('chevron-right')}</a></div></section>` : '');
 }
 
 function staplesScreen() {
@@ -633,6 +817,7 @@ function tileAmount(item) {
 }
 
 function stockScreen() {
+  if (selection() === 'add') return manualScreen();
   const items = getState().stock.filter(item => item.quantity > 0 && itemPlace(item) === storageTab)
     .sort((a,b) => (a.expiry || '9999').localeCompare(b.expiry || '9999'));
   const current = getState().stock.find(item => item.id === stockId);
@@ -640,51 +825,117 @@ function stockScreen() {
     <button class="icon-button" data-action="add-stock" aria-label="食材を追加">${icon('plus')}</button></header>
     <div class="segments" role="group" aria-label="保存場所">${Object.entries(places).map(([key, label]) =>
     `<button type="button" data-action="storage-tab" data-id="${key}" aria-pressed="${storageTab === key}">${label}</button>`).join('')}</div>
-    ${items.length ? `<p class="expiry-caption">賞味期限（目安）</p><ul class="stock-grid plain">${items.map(item =>
-      `<li><button class="stock-tile" data-action="open-stock" data-id="${e(item.id)}">
-      <small class="tile-date">${expiryText(remainingDays(item.expiry, today()))}</small>${ingredientArt(item)}
-      <strong>${e(item.name)}</strong><small>${e(tileAmount(item))}</small>
-      </button></li>`).join('')}</ul>` : empty(places[storageTab] + 'の食材はまだありません。')}
+    ${items.length ? `<p class="expiry-caption">賞味期限（目安）</p>${stockGroups(items, catalog, categoryMap, today()).map(group =>
+      `<section class="stock-group"><h2>${group.label} ${group.items.length}</h2>
+      <ul class="stock-grid plain">${group.items.map(item =>
+        `<li><button class="stock-tile" data-action="open-stock" data-id="${e(item.id)}">
+        <small class="tile-date">${expiryText(remainingDays(item.expiry, today()))}</small>${ingredientArt(item)}
+        <strong>${e(item.name)}</strong><small>${e(tileAmount(item))}</small>
+        </button></li>`).join('')}</ul></section>`).join('')}` : empty(places[storageTab] + 'の食材はまだありません。',
+       `<a class="button" href="#stock/add">手で入れる</a>`)}
     <p class="muted keep-note">商品に記載された期限と保存方法を優先してください。</p>
     ${stockId ? stockSheet(current) : ''}`;
 }
 
-function stockSheet(current) {
+function clearManual() {
+  manualQuery = '';
+  manualCategory = 'favorite';
+  manualEntries = [];
+  manualEditId = null;
+  manualBatchId = null;
+}
+
+function manualMatches() {
+  const query = manualQuery.trim();
+  const candidates = manualCandidates(catalog, categoryMap, getState().stock, query, manualCategory);
+  const custom = query && !candidates.length && !ingredientKey(query, catalog);
+  return `${query ? '<h2>候補</h2>' : `<h2>${manualCategory === 'favorite' ? 'よく買う食材' : foodCategories[manualCategory]}</h2>`}
+    <ul class="manual-grid plain">${candidates.map(([key, [, label]]) => `<li>
+    <button type="button" class="stock-tile" data-action="add-manual" data-id="${e(key)}">
+      ${ingredientArt({ key })}<span>${e(label)}</span><small class="tile-count" aria-hidden="true">${manualEntries.find(item => item.key === key)?.quantity || ''}</small></button></li>`).join('')}</ul>
+    ${custom ? `<button type="button" class="list-row surface" data-action="add-manual">
+      <span>「${e(query)}」を追加</span>${icon('plus')}</button>` : ''}
+    ${!candidates.length && !custom ? '<p class="muted">該当する食材はありません。</p>' : ''}`;
+}
+
+function manualQueue() {
+  return `<h2>入れる物</h2>${manualEntries.length ? `<ul class="surface plain">${manualEntries.map(item =>
+    `<li><button type="button" class="list-row" data-action="edit-manual" data-id="${e(item.id)}">
+     ${ingredientArt(item)}<span><strong>${e(item.name)}</strong><small class="block muted">
+     ${places[item.storage]}・${e(item.expiry || '期限は要確認')}${item.price ? '・' + yen(item.price) : ''}</small></span>
+     <span>${item.quantity}点</span>${icon('chevron-right')}</button></li>`).join('')}</ul>` : '<p class="muted">食材を押すと、ここに追加されます。</p>'}
+    <button class="primary" ${manualEntries.length ? '' : 'disabled'}>冷蔵庫に入れる（${manualEntries.length}品）</button>`;
+}
+
+function manualScreen() {
+  const item = manualEntries.find(entry => entry.id === manualEditId);
+  return `<a class="back" href="#stock">${icon('chevron-left')}冷蔵庫</a>` + title('手で入れる') +
+    `<label class="surface manual-search">${icon('search')}<input type="search" aria-label="食材を検索"
+      autocomplete="off" maxlength="100" placeholder="食材を検索" value="${e(manualQuery)}"></label>
+    <div class="manual-categories chips" aria-label="食材の分類" role="group">${Object.entries({ favorite: 'よく買う', ...foodCategories }).map(([id,label]) =>
+      `<button type="button" data-action="manual-category" data-id="${id}" aria-pressed="${id === manualCategory}">${label}</button>`).join('')}</div>
+    <section id="manual-matches" class="manual-section">${manualMatches()}</section>
+    <form data-form="manual-batch" id="manual-queue" class="screen-section manual-section">${manualQueue()}</form>
+    ${item ? stockSheet(item, true) : ''}`;
+}
+
+function addManual(key) {
+  const name = named(key, manualQuery.trim());
+  if (!name) return;
+  const existing = manualEntries.find(item => key ? item.key === key : !item.key && normalized(item.name) === normalized(name));
+  if (existing) existing.quantity = Math.min(existing.quantity + 1, 999);
+  else manualEntries.push(createManualItem({ id: crypto.randomUUID(), key: key || '', name, date: today(), rules: shelf.rows }));
+  if (key) {
+    const count = app.querySelector(`[data-action="add-manual"][data-id="${CSS.escape(key)}"] .tile-count`);
+    count.textContent = existing?.quantity ?? 1;
+  }
+  manualBatchId ??= crypto.randomUUID();
+  app.querySelector('#manual-queue').innerHTML = manualQueue();
+}
+
+function stockSheet(current, manual = false) {
   const rule = current && currentRule(current);
-  const actions = current && stockMode === 'actions';
+  const actions = current && !manual && stockMode === 'actions';
   const canFreeze = current && itemPlace(current) !== 'frozen' && !rule.avoidFreeze &&
     !(current.expiry && current.expiry < today());
   return `<dialog class="sheet stock-sheet" aria-labelledby="stock-sheet-title"><div class="sheet-head">
     <h2 id="stock-sheet-title">${e(current?.name || '食材を追加')}</h2>
-    <button class="icon-button" type="button" aria-label="閉じる" data-action="cancel-stock">${icon('x')}</button></div>
+    <button class="icon-button" type="button" aria-label="閉じる" data-action="${manual ? 'cancel-manual' : 'cancel-stock'}">${icon('x')}</button></div>
     <div class="stock-sheet-body">
     ${actions ? `<div class="surface"><p class="list-row"><span>賞味期限（目安）</span><span>${e(current.expiry || '要確認')}</span></p>
       <button class="list-row" data-action="edit-stock">量を直す${icon('chevron-right')}</button>
       ${canFreeze ? `<button class="list-row" data-action="freeze-stock"><span>冷凍した</span>${icon('chevron-right')}</button>` : ''}
       <button class="list-row" data-action="finish-stock"><span>使い切った</span>${icon('chevron-right')}</button>
       ${rule.note ? `<p class="muted list-row">${e(rule.note)}</p>` : ''}</div>${stockRecipes(current)}` :
-      `<form class="surface settings-form" data-form="stock" data-manual-expiry="${Boolean(current?.expiry)}">
+      `<form class="surface settings-form" data-form="${manual ? 'manual-item' : 'stock'}" data-manual-expiry="${manual ? Boolean(current.expiryEdited) : Boolean(current?.expiry)}">
       ${field('食材名', input('name', current?.name, 'required maxlength="100"'))}
       ${field('食材の種類', select('key', ingredientOptions(), current?.key))}
       ${field('保存場所', select('storage', places, current ? itemPlace(current) : storageTab))}
       ${field('買った日', input('boughtOn', current ? current.boughtOn : today(), 'type="date"'))}
-      ${field('点数', input('quantity', current?.quantity ?? 1, 'type="number" min="0" max="999" required'))}
+      ${field('点数', input('quantity', current?.quantity ?? 1, `type="number" min="${manual ? 1 : 0}" max="999" required`))}
       ${field('量（g）', input('grams', current?.grams, 'type="number" min="0" max="999999" step="0.1"'))}
       ${field('賞味期限（目安）', input('expiry', current?.expiry, 'type="date"'))}
-      <div class="actions"><button class="primary">保存する</button></div></form>`}
+      ${manual ? field('値段（円・任意）', input('price', current.price, 'type="number" min="0" max="9999999"')) : ''}
+      <div class="actions"><button class="primary">${manual ? 'この食材を更新' : '保存する'}</button>
+      ${manual ? '<button type="button" class="quiet" data-action="remove-manual">一覧から外す</button>' : ''}</div></form>`}
     </div></dialog>`;
 }
 
 function receiptScreen() {
-  if (draft) return draftScreen();
+  const entry = captureOpen ? `<dialog class="sheet" aria-labelledby="capture-title"><div class="sheet-head">
+    <h2 id="capture-title">入れ方を選ぶ</h2><button type="button" aria-label="閉じる"
+    class="icon-button" data-action="close-capture">${icon('x')}</button></div>
+    <div class="stack"><button type="button" class="primary" data-action="take-photo" ${scanInProgress ? 'disabled' : ''}>
+    ${icon('camera')} レシートを撮る</button><a class="quiet" href="#stock/add">手で入れる</a></div></dialog>` : '';
+  if (draft) return draftScreen() + entry;
   const pending = queuedJobs();
   const processing = scanInProgress || pending.some(job => job.status === 'queued' || job.status === 'running');
   return title('レシート') + `<div id="scan-status">${scanStatus(processing)}</div>
     <section class="surface">
     <button class="list-row" data-action="take-photo" ${scanInProgress ? 'disabled' : ''}>${icon('camera')}<span>レシートを撮る</span>${icon('chevron-right')}</button>
-    <button class="list-row" data-action="manual">${icon('plus')}<span>手入力する</span>${icon('chevron-right')}</button>
+    <a class="list-row" href="#stock/add">${icon('plus')}<span>手で入れる</span>${icon('chevron-right')}</a>
     ${repository.unqueued ? '<button class="list-row" data-action="requeue">画像をもう一度読み取る</button>' : ''}</section>
-    <div id="job-list">${jobsMarkup(pending)}</div>`;
+    <div id="job-list">${jobsMarkup(pending)}</div>` + entry;
 }
 
 function scanStatus(processing) {
@@ -767,24 +1018,41 @@ function draftScreen() {
 }
 
 function budgetScreen() {
+  if (selection() === 'add') return expenseScreen();
   const ledger = monthSummary(getState(), month);
   const [year, number] = month.split('-').map(Number);
-  return title('家計簿') + `<section class="surface budget">
+  return `<header class="page-head title-action"><h1>家計簿</h1>
+    <a class="quiet" href="#budget/add">${icon('plus')}支出を追加</a></header><section class="surface budget">
     <div class="month-picker">
       <button class="icon-button" data-action="month" data-id="-1" aria-label="前の月">${icon('chevron-left')}</button>
       <span>${year}年${number}月</span>
       <button class="icon-button" data-action="month" data-id="1" aria-label="次の月">${icon('chevron-right')}</button>
     </div>
     <p>食費</p><p class="reading">${yen(ledger.food)}</p>
-    <p class="muted">日用品　${yen(ledger.other)}</p>
+    <p class="muted">日用品　${yen(ledger.daily)}</p>
+    ${ledger.dining ? `<p class="muted">外食　${yen(ledger.dining)}</p>` : ''}
+    ${ledger.misc ? `<p class="muted">その他　${yen(ledger.misc)}</p>` : ''}
+    <p class="budget-total"><span>${month === today().slice(0, 7) ? '今月' : 'この月'}の合計</span> <strong>${yen(ledger.total)}</strong></p>
     <details>${sectionRow('1食あたりの食費')}
       <p>${ledger.average == null ? '食事回数を入れると計算できます。' : yen(ledger.average)}</p>
       <form class="actions" data-form="meals">${field('この月の家族の食事回数',
         input('count', ledger.count, 'type="number" min="0" max="500" required'))}<button class="quiet">保存する</button></form></details>
-    </section><section class="screen-section"><h2>レシート</h2>
+    </section><section class="screen-section"><h2>支出</h2>
     ${ledger.receipts.length ? `<ul class="plain surface">${[...ledger.receipts].sort((a,b) => b.date.localeCompare(a.date)).map(receipt =>
-      `<li class="list-row"><span><strong>${e(receipt.store)}</strong><small class="block muted">${e(receipt.date)}</small></span>
+      `<li class="list-row"><span><strong>${e(receipt.store || expenseCategories[receipt.expenseCategory] || 'レシート')}</strong><small class="block muted">
+      ${e(receipt.date)}${receipt.expenseCategory ? '・' + expenseCategories[receipt.expenseCategory] : ''}</small></span>
       <strong>${yen(receipt.total)}</strong></li>`).join('')}</ul>` : empty('この月のレシートはまだありません。')}</section>`;
+}
+
+function expenseScreen() {
+  return `<a class="back" href="#budget">${icon('chevron-left')}家計簿</a>` + title('支出を追加') +
+    `<form class="surface settings-form" data-form="expense">
+      ${field('金額（円）', input('amount', '', 'type="number" inputmode="numeric" min="1" max="9999999" required'))}
+      ${field('日付', input('date', today(), 'type="date" required'))}
+      ${field('分類', select('category', expenseCategories, 'food'))}
+      ${field('店名（任意）', input('store', '', 'maxlength="100"'))}
+      <div class="actions"><button class="primary">保存する</button></div>
+    </form>`;
 }
 
 const camera = document.querySelector('#receipt-camera');
@@ -808,6 +1076,9 @@ function render(focus = false) {
     sheet.addEventListener('close', () => {
       if (!sheet.isConnected) return;
       stockId = null;
+      manualEditId = null;
+      captureOpen = false;
+      familySheet = null;
       selectedMember = null;
       closeMealEditor();
       render();
@@ -867,8 +1138,10 @@ function updateStockEstimate(form, fieldName) {
   if (fieldName === 'storage') form.dataset.manualExpiry = 'false';
   if (form.dataset.manualExpiry === 'true') return;
   const read = name => fieldsWith(name, form).value;
-  const rule = storageRule(shelf.rows, read('key') || ingredientKey(read('name'), catalog), read('name'));
-  const old = getState().stock.find(item => item.id === stockId);
+  const key = read('key') || ingredientKey(read('name'), catalog);
+  const isManual = form.dataset.form === 'manual-item';
+  const rule = isManual && !key ? shelf.rows.find(row => row.id === 'other') : storageRule(shelf.rows, key, read('name'));
+  const old = isManual ? manualEntries.find(item => item.id === manualEditId) : getState().stock.find(item => item.id === stockId);
   const frozenOn = old?.storage === 'frozen' ? old.frozenOn : today();
   fieldsWith('expiry', form).value = estimateExpiry(rule, read('storage'), read('boughtOn'), frozenOn);
 }
@@ -1009,12 +1282,60 @@ app.addEventListener('click', event => {
   const { action, id } = button.dataset;
   const index = Number(id);
   const actions = {
+    'private-open': () => { familySheet = 'add'; render(); },
+    'private-close': () => { familySheet = null; renderFamilyEditor(); },
+    'private-filter': () => { familyFilter = id; render(); },
+    'private-camera': () => go('menu/scan-recipe'),
+    'private-retry-scan': () => work(async () => {
+      try { await repository.queueRecipeScan(Number(selection().slice(7))); }
+      catch { throw new Error('写真の送信を確認できませんでした。レシピ集から写真を選び直してください。'); }
+      await refreshFamilyRecipes(true);
+      render();
+    }),
+    'private-pick': () => document.getElementById(id)?.click(),
+    'private-next-prediction': nextRecipePrediction,
+    'private-use-ingredient': () => {
+      const row = button.closest('.private-ingredient');
+      const input = row.querySelector('[name="ingredient"]');
+      input.value = catalog[id][1];
+      updateEditedPrediction(input);
+      row.querySelector('.recipe-candidates').hidden = true;
+      row.querySelector('.recipe-warning').hidden = true;
+      row.querySelector('[name="amount"]').focus();
+    },
+    'private-add-item': () => modifyFamilyRows('ingredients'),
+    'private-add-step': () => modifyFamilyRows('steps'),
+    'private-drop-item': () => modifyFamilyRows('ingredients', index),
+    'private-drop-step': () => modifyFamilyRows('steps', index),
+    'private-clear-photo': () => {
+      captureFamilyEditor();
+      if (familyEditor.upload?.url) URL.revokeObjectURL(familyEditor.upload.url);
+      familyEditor.upload = null;
+      familyEditor.removePhoto = true;
+      renderFamilyEditor();
+    },
+    'private-ask-delete': () => {
+      captureFamilyEditor();
+      familySheet = 'delete';
+      renderFamilyEditor();
+    },
+    'private-delete': () => work(async () => {
+      const row = familyRows.find(row => row.id === index);
+      if (!row) return;
+      await repository.deleteRecipe(row);
+      if (row.photo_path) await repository.deletePhoto(row.photo_path).catch(() => {});
+      familyRows = familyRows.filter(item => item.id !== index);
+      familyFilter = 'family';
+      familySheet = null;
+      go('menu/recipes');
+      alertUser(row.status === 'saved' ? 'レシピを削除しました。' : '取り込みを破棄しました。');
+    }),
     'add-person': () => { profileId = 'new'; render(); },
     'edit-person': () => { profileId = id; render(); },
     'cancel-person': () => { profileId = null; render(); },
     'finish-guide': () => work(async () => { await save({ ...getState(), onboardingDone: true }); render(); }),
     'storage-tab': () => { storageTab = id; stockId = null; render(); },
-    'add-stock': () => { stockId = 'new'; stockMode = 'edit'; render(); },
+    'add-stock': () => go('stock/add'),
     'open-stock': () => { stockId = id; stockMode = 'actions'; render(); },
     'edit-stock': () => { stockMode = 'edit'; render(); },
     'cancel-stock': () => { stockId = null; render(); },
@@ -1026,9 +1347,23 @@ app.addEventListener('click', event => {
       storageTab = 'frozen';
       return updateStock(stockId, () => frozen);
     },
-    'take-photo': () => { if (path() !== 'receipt') go('receipt'); camera.click(); },
+    'take-photo': () => {
+      if (captureOpen) { captureOpen = false; render(); }
+      if (path() !== 'receipt') go('receipt');
+      camera.click();
+    },
+    'close-capture': () => { captureOpen = false; render(); },
+    'manual-category': () => {
+      manualCategory = id;
+      button.closest('.manual-categories').querySelectorAll('button').forEach(chip =>
+        chip.setAttribute('aria-pressed', String(chip === button)));
+      app.querySelector('#manual-matches').innerHTML = manualMatches();
+    },
+    'add-manual': () => addManual(id),
+    'edit-manual': () => { manualEditId = id; render(); },
+    'cancel-manual': () => { manualEditId = null; render(); },
+    'remove-manual': () => { manualEntries = manualEntries.filter(item => item.id !== manualEditId); manualEditId = null; render(); },
     choose: () => choose(button),
-    manual: () => openDraft(),
     'add-line': () => {
       if (draft.items.length >= 150) return;
       draft.items.push(newItem());
@@ -1106,8 +1441,12 @@ app.addEventListener('click', event => {
   actions[action]?.();
 });
 
-nav.querySelector('[href="#receipt"]').addEventListener('click', () => {
-  if (home && !draft && !scanInProgress && !previewUrl) camera.click();
+nav.querySelector('[href="#receipt"]').addEventListener('click', event => {
+  if (!home || busy) return;
+  event.preventDefault();
+  captureOpen = true;
+  if (path() === 'receipt') render();
+  else go('receipt');
 });
 
 camera.addEventListener('change', async () => {
@@ -1152,9 +1491,31 @@ app.addEventListener('error', event => {
   if (event.target.matches?.('.preview')) event.target.hidden = true;
 }, true);
 
+app.addEventListener('pointerdown', event => {
+  if (event.target.closest('[data-action="private-use-ingredient"]')) event.preventDefault();
+});
+app.addEventListener('focusout', event => {
+  const row = event.target.closest('.private-ingredient');
+  if (row && event.relatedTarget && !row.contains(event.relatedTarget)) {
+    row.querySelector('.recipe-candidates').hidden = true;
+    const input = row.querySelector('[name="ingredient"]');
+    row.querySelector('.recipe-warning').hidden = !(familyEditor?.row && familyEditor.row.status !== 'saved' &&
+      input.value.trim() && !ingredientKey(input.value,catalog));
+  }
+});
 app.addEventListener('input', event => {
+  updateEditedPrediction(event.target);
+  if (event.target.matches('.private-recipe-form [name="ingredient"]')) {
+    updateRecipeCandidates(event.target);
+    return;
+  }
   const target = event.target;
-  const stockForm = target.closest('form[data-form="stock"]');
+  if (target.matches('.manual-search input')) {
+    manualQuery = target.value;
+    app.querySelector('#manual-matches').innerHTML = manualMatches();
+    return;
+  }
+  const stockForm = target.closest('form:is([data-form="stock"], [data-form="manual-item"])');
   if (stockForm && target.name === 'expiry') stockForm.dataset.manualExpiry = 'true';
   const form = target.closest('form[data-form="receipt"]');
   if (!form || !draft) return;
@@ -1176,6 +1537,38 @@ app.addEventListener('input', event => {
 });
 
 app.addEventListener('change', event => {
+  const chosen = event.target;
+  updateEditedPrediction(chosen);
+  if (['recipe-camera','recipe-file','recipe-meal-file'].includes(chosen.id)) {
+    const file = chosen.files?.[0];
+    if (!file) return;
+    return work(async () => {
+      if (chosen.id === 'recipe-meal-file') {
+        captureFamilyEditor();
+        const editor = familyEditor;
+        const resized = await resizeMealPhoto(file);
+        if (!editor || editor !== familyEditor) return;
+        if (editor.upload?.url) URL.revokeObjectURL(editor.upload.url);
+        editor.upload = { file: resized, url: URL.createObjectURL(resized) };
+        editor.removePhoto = false;
+        renderFamilyEditor();
+        return;
+      }
+      const epoch = jobEpoch;
+      const resized = await resizeMealPhoto(file, true);
+      if (epoch !== jobEpoch) return;
+      try {
+        go('menu/scan-wait');
+        const id = await repository.scanRecipe(resized);
+        if (epoch !== jobEpoch) return;
+        familyRows = [{ id, status: 'queued' }, ...familyRows.filter(row => row.id !== id)];
+        if (path() === 'menu' && selection() === 'scan-wait') go('menu/import-' + id);
+      } catch (error) {
+        if (path() === 'menu' && selection() === 'scan-wait') go('menu/recipes');
+        throw new Error('写真を送れませんでした。レシピ集で取り込みの状況を確認してください。', { cause:error });
+      }
+    });
+  }
   const target = event.target;
   if (target.matches('#meal-camera, #meal-gallery')) {
     const editor = mealEditor;
@@ -1192,7 +1585,7 @@ app.addEventListener('change', event => {
     return;
   }
   const { name, value } = target;
-  const stockForm = target.closest('form[data-form="stock"]');
+  const stockForm = target.closest('form:is([data-form="stock"], [data-form="manual-item"])');
   if (stockForm && ['storage','name','key','boughtOn'].includes(name)) updateStockEstimate(stockForm, name);
   if (!target.closest('form[data-form="receipt"]') || !draft) return;
   if (name === 'price_basis') { draft.price_basis = value; render(); return; }
@@ -1294,9 +1687,42 @@ app.addEventListener('submit', event => {
   const value = name => fields.get(name);
   const action = form.dataset.form;
   work(async () => {
-    if (action === 'login') {
+    if (action === 'private-recipe' && familyEditor) {
+      const editor = familyEditor;
+      const body = editorBody(form);
+      const predictedFields = Object.keys(remainingRecipePredictions(editor.predictions,editor.body,body));
+      if (predictedFields.length) body.predictedFields = predictedFields;
+      const review = editor.row && editor.row.status !== 'saved';
+      if (review && value('confirmed') !== 'on') throw new Error('読み取った内容を確認してください。');
+      if (!body.name || body.ingredients.some(row => !row.name || !row.amount) || body.steps.some(step => !step)) {
+        throw new Error('料理名・材料・量・作り方を確認してください。');
+      }
+      const replacement = editor.upload ? await repository.uploadPhoto(editor.upload.file) : null;
+      const previous = editor.row?.photo_path ?? null;
+      const photo = replacement ?? (editor.removePhoto ? null : previous);
+      let id;
+      try { id = await repository.saveRecipe(editor.row, body, photo, Boolean(review && value('confirmed') === 'on')); }
+      catch (error) {
+        if (replacement && error.status && error.status < 500) await repository.deletePhoto(replacement).catch(() => {});
+        if (error.code === '40001') throw new Error('家族がレシピを更新しました。開き直してから保存してください。');
+        throw error;
+      }
+      if (previous && photo !== previous) await repository.deletePhoto(previous).catch(() => {});
+      familyRows = [{ id, body, photo_path:photo, status:'saved', revision:(editor.row?.revision ?? 0)+1 },
+        ...familyRows.filter(row => row.id !== id)];
+      closeFamilyEditor();
+      familyFilter = 'family';
+      go('menu/' + id);
+      alertUser('家族のレシピに保存しました。');
+      return;
+    } else if (action === 'login') {
       await repository.login(value('email'), value('password'));
       await completeSignIn();
+    } else if (action === 'change-password' && cloud) {
+      await repository.changePassword(value('current'), value('password'), value('confirm'));
+      form.reset();
+      go('settings');
+      alertUser('パスワードを変更しました。');
     } else if (action === 'signup') {
       if (value('password') !== value('confirm')) throw new Error('確認用のパスワードが一致しません。');
       const signedIn = await repository.signup(value('email'), value('password'));
@@ -1370,6 +1796,30 @@ app.addEventListener('submit', event => {
       storageTab = item.storage;
       stockId = null;
       alertUser('冷蔵庫に保存しました。');
+    } else if (action === 'manual-item') {
+      const item = manualEntries.find(entry => entry.id === manualEditId);
+      if (!item) return;
+      const updated = editedManualItem(item, { ...Object.fromEntries(fields), date: value('boughtOn'),
+        expiryEdited: form.dataset.manualExpiry === 'true' }, { catalog, rules: shelf.rows, today: today() });
+      manualEntries = manualEntries.map(entry => entry.id === item.id ? updated : entry);
+      manualEditId = null;
+    } else if (action === 'manual-batch') {
+      if (!manualEntries.length) return;
+      const count = manualEntries.length;
+      const storages = new Set(manualEntries.map(item => item.storage));
+      await save(saveManualBatch(getState(), manualEntries, manualBatchId));
+      storageTab = storages.has('cold') ? 'cold' : storages.has('frozen') ? 'frozen' : 'room';
+      clearManual();
+      go('stock');
+      alertUser('冷蔵庫に' + count + '品入れました。');
+    } else if (action === 'expense') {
+      expenseId ??= crypto.randomUUID();
+      await save(addExpense(getState(), { id: expenseId, amount: Number(value('amount')),
+        date: value('date'), category: value('category'), store: value('store') }));
+      expenseId = null;
+      month = value('date').slice(0, 7);
+      go('budget');
+      alertUser('支出を保存しました。');
     } else if (action === 'receipt') {
       if (!requireValidReceipt(form)) return;
       const difference = updateAllocation();
@@ -1401,7 +1851,12 @@ app.addEventListener('submit', event => {
 });
 
 addEventListener('hashchange', async () => {
+  familySheet = null;
+  if (familyEditor?.route !== selection() || path() !== 'menu') closeFamilyEditor();
   stockId = null;
+  manualEditId = null;
+  if (path() !== 'receipt') captureOpen = false;
+  if (path() !== 'budget' || selection() !== 'add') expenseId = null;
   profileId = null;
   selectedMember = null;
   closeMealEditor();
@@ -1416,7 +1871,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 try {
-  [catalog, master, recipes, shelf, assetSources] = await Promise.all(['ingredients', 'foods', 'recipes', 'shelf-life', 'asset-sources'].map(async file => {
+  [catalog, master, recipes, shelf, assetSources, categoryMap, measures] = await Promise.all(
+    ['ingredients', 'foods', 'recipes', 'shelf-life', 'asset-sources', 'ingredient-categories', 'recipe-measures'].map(async file => {
     const response = await fetch(new URL('./data/' + file + '.json', import.meta.url));
     if (!response.ok) throw new Error('データを読み取れませんでした。');
     return response.json();
@@ -1431,6 +1887,11 @@ try {
   refreshShared().catch(() => {});
   loadSettingsRoute().catch(() => {});
   setInterval(() => refreshShared().catch(() => {}), 12_000);
+  setInterval(() => {
+    if (cloud && home && !busy && path() === 'menu' && selection().startsWith('import-') && !familyEditor) {
+      refreshFamilyRecipes().catch(() => {});
+    }
+  }, 3500);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('./sw.js', import.meta.url)).catch(() => {});
 } catch {
   if (catalog && !repository.session && repository.mode === 'supabase') render();

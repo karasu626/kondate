@@ -340,3 +340,22 @@ details[open] > .detail-toggle .icon { transform: rotate(90deg); }
 
 .private-ingredient, .private-step, .private-numbers { align-items: start; }
 .private-ingredient > .icon-button, .private-step > .icon-button { margin-top: var(--s3); }
+
+.recipe-detail-head,.recipe-collection-row { display: flex; align-items: flex-start; gap: var(--s1); }
+.recipe-detail-head { justify-content: space-between; }
+.recipe-detail-head > :first-child { min-width: 0; }
+.recipe-collection-row { position: relative; align-items: center; padding-right: var(--s1); }
+.recipe-collection-row + .recipe-collection-row::before {
+  content: ""; position: absolute; inset: 0 0 auto var(--s3); border-top: 1px solid var(--line);
+}
+.recipe-collection-row > a.list-row { flex: 1; min-width: 0; padding-right: var(--s1); }
+.recipe-collection-row > a > span { min-width: 0; }
+.favorite-button { flex: 0 0 44px; min-height: 44px; color: var(--ink); }
+.favorite-heart { width: 20px; height: 20px; display: inline-block; background: currentColor;
+  mask: url("./icons/heart.svg") center / contain no-repeat; }
+.favorite-button[aria-pressed=true],.favorite-indicator { color: var(--accent); }
+.favorite-button[aria-pressed=true] .favorite-heart,.favorite-indicator { mask-image: url("./icons/heart-filled.svg"); }
+.favorite-indicator { width: 16px; height: 16px; margin-left: var(--s1); vertical-align: -.125em; }
+.my-recipes-switch { margin-block: var(--s2) var(--s3); }
+.my-recipes-empty { padding: var(--s3); }
+.my-recipes-empty .quiet { padding-inline: 0; }

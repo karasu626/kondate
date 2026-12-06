@@ -185,6 +185,15 @@ export class Supabase {
   memberships() { return this.request('/rest/v1/households?select=id'); }
   cookedRecipes() { return this.request('/rest/v1/cooked_recipes?select=recipe_id,cooked_at,photo_path'); }
 
+  recipeFavorites(household) {
+    return this.request('/rest/v1/recipe_favorites?select=recipe_id,added_at&household_id=eq.' + encodeURIComponent(household) +
+      '&order=added_at.desc,recipe_id.desc');
+  }
+
+  setRecipeFavorite(household, recipe, favorite) {
+    return this.rpc('set_recipe_favorite', { expected_home:household, recipe, favorite });
+  }
+
   familyRecipes() {
     return this.request('/rest/v1/family_recipes?select=id,status,body,transcript,photo_path,revision&order=id.desc');
   }

@@ -1,4 +1,5 @@
 import config from './config.js';
+import { Favorites, preferFavoriteRecipes } from './favorites.mjs';
 import { familyBadge, familyRecipeDetail, familyRecipesForMenu, familyRecipeViews, editorBody, matchingIngredients, predictedBadge, recipePredictionValue,
   remainingRecipePredictions, removeRecipePredictionRow } from './family-recipes.mjs';
 import { accountViews, inviteJoinError, buildInviteLink, displayDateTime } from './account.mjs';
@@ -52,6 +53,8 @@ let refreshInProgress = false;
 let familyRows = [];
 let familyLoaded = false;
 let familyFilter = 'all';
+let myRecipesView = 'all';
+let favoriteState;
 let familySheet;
 let familyEditor;
 let measures;
@@ -142,8 +145,12 @@ async function save(state) {
 
 async function loadHome() {
   const next = await repository.open();
-  if (home?.id !== next?.id) clearSharedData();
+  const actor = repository.session?.user?.id;
+  if (home?.id !== next?.id || (favoriteState && favoriteState.actor !== actor)) clearSharedData();
   home = next;
+  if (cloud && home && actor && !favoriteState) {
+    favoriteState = new Favorites(repository,localStorage,actor,home.id);
+  }
 }
 
 function authScreen() {
@@ -242,6 +249,9 @@ function clearSharedData() {
   familyRows = [];
   familyLoaded = false;
   familyFilter = 'all';
+  myRecipesView = 'all';
+  favoriteState?.close();
+  favoriteState = null;
   familySheet = null;
   closeFamilyEditor();
   for (const url of photoUrls.values()) URL.revokeObjectURL(url);
@@ -405,13 +415,11 @@ async function refreshShared() {
     if (epoch !== jobEpoch) return;
     if (!allowed.some(row => row.id === id)) {
       await loadHome();
-      if (!home) {
-        go('household');
-        render();
-      }
+      if (!home) go('household');
+      render();
       return;
     }
-    await Promise.all([refreshJobs(), refreshCooked(), refreshFamilyRecipes()]);
+    await Promise.all([refreshJobs(), refreshCooked(), refreshFamilyRecipes(), syncFavorites()]);
   } catch (error) {
     if (repository.session) throw error;
     home = null;
@@ -583,13 +591,66 @@ function expiryHints(recipe) {
   }).join('')}</ul></div>` : '';
 }
 
-function recipeSuggestion(recipe, featured = false) {
+const favoriteRecipes = () => favoriteState?.entries ?? new Map();
+
+function heartButton(recipe, pressed = favoriteRecipes().has(recipe.id)) {
+  if (!favoriteState) return '';
+  return `<button type="button" class="icon-button favorite-button" data-action="toggle-favorite"
+    data-id="${recipe.id}" aria-label="お気に入り ${e(recipe.name)}" aria-pressed="${pressed}">
+    <span class="favorite-heart" aria-hidden="true"></span></button>`;
+}
+
+function updateFavoritesScreen(focusId) {
+  if (path() !== 'menu' || familySheet || familyEditor || mealEditor) return;
+  const route = selection();
+  if (!route || route === 'recipes') {
+    const active = document.activeElement;
+    const activeId = focusId ?? (active?.dataset.action === 'toggle-favorite' ? active.dataset.id : null);
+    render();
+    if (activeId != null) {
+      const next = [...app.querySelectorAll('[data-action="toggle-favorite"]')].find(item => item.dataset.id === String(activeId));
+      (next ?? app.querySelector('.my-recipes-switch [aria-pressed=true]'))?.focus({preventScroll:true});
+    }
+    return;
+  }
+  const button = app.querySelector('[data-action="toggle-favorite"]');
+  if (button) button.setAttribute('aria-pressed',String(favoriteRecipes().has(Number(button.dataset.id))));
+}
+
+async function syncFavorites() {
+  const state = favoriteState;
+  if (!state || state.inProgress || !navigator.onLine) return;
+  const order = () => [...state.entries].sort((a,b) => Date.parse(b[1])-Date.parse(a[1]))
+    .map(([id]) => id).join(',');
+  const before = order();
+  let rejected;
+  try { rejected = await state.sync(); }
+  catch { return; }
+  if (state !== favoriteState) return;
+  if (before !== order() || rejected.length) updateFavoritesScreen();
+  if (rejected.length) alertUser('このレシピのお気に入りを反映できませんでした。',true);
+}
+
+function toggleFavorite(id) {
+  if (!favoriteState) return;
+  try {
+    const added = favoriteState.toggle(id);
+    updateFavoritesScreen(id);
+    alertUser(added ? 'マイレシピに入れました' : 'マイレシピから外しました');
+    syncFavorites().catch(() => {});
+  } catch {
+    alertUser('端末にお気に入りを保存できませんでした。',true);
+  }
+}
+
+function recipeSuggestion(recipe, featured = false, favorite = false) {
   const missing = recipe.missing[0];
   const missingLabel = missing && (missing.present ? named(missing.key) + 'がもう少しあれば' : named(missing.key) + 'があれば');
   return `<a class="${featured ? 'hero surface fridge-hero' : 'list-row fridge-recipe'}" href="#menu/${recipe.id}">
     <div class="recipe-suggestion">
       ${ingredientStrip(recipe)}
       ${featured ? `<h3>${e(recipe.name)}</h3>` : `<strong>${e(recipe.name)}</strong>`}${recipe.custom ? familyBadge : ''} ${recipe.predictedFields?.length ? predictedBadge : ''}
+      ${favorite ? '<span class="favorite-heart favorite-indicator" role="img" aria-label="お気に入り"></span>' : ''}
       ${missing ? `<span class="one-missing">${icon('plus')}${ingredientArt(missing)}<span>${e(missingLabel)}</span></span>` : ''}
       ${expiryHints(recipe)}${mealFacts(recipe)}
     </div>
@@ -598,13 +659,14 @@ function recipeSuggestion(recipe, featured = false) {
     ${icon('chevron-right')}</a>`;
 }
 
-function recipeSuggestions(items) {
-  return `<ul class="surface plain">${items.map(recipe => `<li>${recipeSuggestion(recipe)}</li>`).join('')}</ul>`;
+function recipeSuggestions(items, favorites = new Map()) {
+  return `<ul class="surface plain">${items.map(recipe => `<li>${recipeSuggestion(recipe,false,favorites.has(recipe.id))}</li>`).join('')}</ul>`;
 }
 
 function menuScreen() {
   const route = selection();
-  if (route === 'recipes') return privateViews().collection(recipes, familyRows, familyFilter, familySheet, cloud);
+  if (route === 'recipes') return privateViews().collection(
+    recipes, familyRows, familyFilter, familySheet, cloud, myRecipesView, favoriteRecipes(), heartButton);
   if (cloud && route === 'write-recipe') return openFamilyEditor(null, route);
   if (cloud && route === 'scan-recipe') return privateViews().photo();
   if (cloud && route === 'scan-wait') return privateViews().scanning();
@@ -634,17 +696,18 @@ function menuScreen() {
     }
     return privateViews().scanning(familyLoaded || !cloud);
   }
-  const [first, ...others] = result.recipes.filter(recipe => recipe.missing.length === 0);
-  const near = result.hasStock ? result.recipes.filter(recipe => recipe.missing.length === 1) : [];
+  const favorites = favoriteRecipes();
+  const [first, ...others] = preferFavoriteRecipes(result.recipes.filter(recipe => recipe.missing.length === 0),favorites);
+  const near = result.hasStock ? preferFavoriteRecipes(result.recipes.filter(recipe => recipe.missing.length === 1),favorites) : [];
   return `<header class="page-head private-head"><h1>献立</h1><a class="quiet" href="#menu/recipes">レシピ集</a></header><section class="screen-section fridge-menu" aria-labelledby="ready-heading">
     <h2 id="ready-heading">今あるもので作れる（${first ? others.length + 1 : 0}品）</h2>
     <div id="receipt-notice" aria-live="polite">${receiptsNotice()}</div>
     ${result.uncertain.length ? empty('照合できないアレルギーがあるため、献立を表示できません。',
       '<a class="button" href="#settings/family">家族の登録内容を確認</a>') :
-    first ? recipeSuggestion(first, true) + (others.length ? recipeSuggestions(others) : '') :
+    first ? recipeSuggestion(first,true,favorites.has(first.id)) + (others.length ? recipeSuggestions(others,favorites) : '') :
       `<div class="surface menu-empty"><p>レシートを撮ると、作れる料理が出ます</p>
         <button class="primary" type="button" data-action="take-photo">${icon('camera')} レシートを撮る</button></div>`}
-    </section>${near.length ? `<section class="screen-section"><h2>あと1つあれば作れる</h2>${recipeSuggestions(near)}</section>` : ''}
+    </section>${near.length ? `<section class="screen-section"><h2>あと1つあれば作れる</h2>${recipeSuggestions(near,favorites)}</section>` : ''}
     ${onboarding()}`;
 }
 
@@ -692,9 +755,12 @@ function nutrientSection(recipe) {
 function recipeScreen(recipe) {
   const servings = recipe.custom ? recipe.servings : membersForMenu(getState().people).length || recipe.servings;
   const row = familyRows.find(row => row.id === recipe.id);
-  return recipe.custom ? privateRecipeScreen(recipe, row, servings) : `<a class="back" href="#menu">${icon('chevron-left')}献立</a>` +
-    `<header class="page-head recipe-title"><h1 aria-label="${e(recipe.name)}">${[...(wordSegments?.segment(recipe.name) ?? [{segment:recipe.name}])]
-      .map(({segment}) => `<span>${e(segment)}</span>`).join('')}</h1></header>` +
+  const fromCollection = location.hash.split('/')[2] === 'recipes';
+  const back = fromCollection ? '<a class="back" href="#menu/recipes">'+icon('chevron-left')+'レシピ集</a>' :
+    '<a class="back" href="#menu">'+icon('chevron-left')+'献立</a>';
+  return recipe.custom ? privateRecipeScreen(recipe, row, servings) : back +
+    `<header class="page-head recipe-title recipe-detail-head"><h1 aria-label="${e(recipe.name)}">${[...(wordSegments?.segment(recipe.name) ?? [{segment:recipe.name}])]
+      .map(({segment}) => `<span>${e(segment)}</span>`).join('')}</h1>${heartButton(recipe)}</header>` +
     `<div class="recipe-meta">${mealFacts(recipe)}</div><div class="surface">${mealArt(recipe)}</div>
     ${cloud ? cookedActions(recipe) : ''}${nutrientSection(recipe)}
     <section class="screen-section"><h2>材料 <small>${servings}人分</small></h2><ul class="surface plain">
@@ -707,7 +773,8 @@ function recipeScreen(recipe) {
 
 function privateRecipeScreen(recipe, row, servings) {
   return `<a class="back" href="#menu/recipes">${icon('chevron-left')}レシピ集</a>
-    <header class="page-head recipe-title"><h1>${e(recipe.name)}</h1>${familyBadge} ${recipe.predictedFields?.length ? predictedBadge : ''}</header>
+    <header class="page-head recipe-title recipe-detail-head"><div><h1>${e(recipe.name)}</h1>
+    ${familyBadge} ${recipe.predictedFields?.length ? predictedBadge : ''}</div>${heartButton(recipe)}</header>
     <div class="recipe-meta">${mealFacts(recipe)}</div><div class="surface">${mealArt(recipe)}</div>
     ${nutrientSection(recipe)}
     <section class="screen-section"><h2>材料 <small>${servings}人分</small></h2><ul class="surface plain">
@@ -1284,7 +1351,9 @@ app.addEventListener('click', event => {
   const actions = {
     'private-open': () => { familySheet = 'add'; render(); },
     'private-close': () => { familySheet = null; renderFamilyEditor(); },
-    'private-filter': () => { familyFilter = id; render(); },
+    'private-filter': () => { familyFilter = id; if (id === 'mine') myRecipesView = 'all'; render(); },
+    'my-recipes-view': () => { myRecipesView = id; render(); },
+    'toggle-favorite': () => toggleFavorite(index),
     'private-camera': () => go('menu/scan-recipe'),
     'private-retry-scan': () => work(async () => {
       try { await repository.queueRecipeScan(Number(selection().slice(7))); }
@@ -1325,7 +1394,9 @@ app.addEventListener('click', event => {
       await repository.deleteRecipe(row);
       if (row.photo_path) await repository.deletePhoto(row.photo_path).catch(() => {});
       familyRows = familyRows.filter(item => item.id !== index);
-      familyFilter = 'family';
+      try { favoriteState?.removeRecipe(index); } catch {}
+      familyFilter = 'mine';
+      myRecipesView = 'family';
       familySheet = null;
       go('menu/recipes');
       alertUser(row.status === 'saved' ? 'レシピを削除しました。' : '取り込みを破棄しました。');
@@ -1711,7 +1782,8 @@ app.addEventListener('submit', event => {
       familyRows = [{ id, body, photo_path:photo, status:'saved', revision:(editor.row?.revision ?? 0)+1 },
         ...familyRows.filter(row => row.id !== id)];
       closeFamilyEditor();
-      familyFilter = 'family';
+      familyFilter = 'mine';
+      myRecipesView = 'family';
       go('menu/' + id);
       alertUser('家族のレシピに保存しました。');
       return;
@@ -1865,6 +1937,13 @@ addEventListener('hashchange', async () => {
   app.scrollTop = 0;
   refreshShared().catch(() => {});
   loadSettingsRoute().catch(() => {});
+});
+addEventListener('storage', event => {
+  if (favoriteState?.belongsTo(event.key)) updateFavoritesScreen();
+});
+addEventListener('online', () => {
+  syncFavorites().catch(() => {});
+  refreshShared().catch(() => {});
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refreshShared().catch(() => {});

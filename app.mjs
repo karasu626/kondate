@@ -5,7 +5,7 @@ import { requiredAllergens, recommendedAllergens, unmatchedAllergies,
 import { Favorites, preferFavoriteRecipes } from './favorites.mjs';
 import { familyBadge, familyRecipeDetail, familyRecipesForMenu, familyRecipeViews, editorBody, matchingIngredients, predictedBadge, recipePredictionValue,
   remainingRecipePredictions, removeRecipePredictionRow } from './family-recipes.mjs';
-import { accountViews, inviteJoinError, buildInviteLink, displayDateTime } from './account.mjs';
+import { accountViews, inviteJoinError, buildInviteLink, displayDateTime, reconcilePeople, profileLinkCandidates, linkProfile } from './account.mjs';
 import { resizeMealPhoto, mealSearchLinks } from './photo.mjs';
 import { places, storageRule, remainingDays, estimateExpiry, freezeStock, printedWeight, receiptIngredientKey } from './shelf.mjs';
 import { Local, Supabase } from './storage.mjs';
@@ -61,6 +61,13 @@ let favoriteState;
 let familySheet;
 let familyEditor;
 let measures;
+let editing = false;
+const actorId = () => repository.session?.user?.id;
+const updateBanner = document.querySelector('#update-banner');
+const hasOpenInput = () => busy || editing || app.querySelector('dialog[open]') || document.querySelector('dialog[open]');
+app.addEventListener('input', () => { editing = true; });
+app.addEventListener('change', event => { if (event.target.matches('input, select, textarea')) editing = true; });
+updateBanner.querySelector('button').addEventListener('click', () => location.reload());
 const cooked = new Map();
 const photoUrls = new Map();
 
@@ -146,8 +153,8 @@ async function save(state) {
   }
 }
 
-async function loadHome() {
-  const next = await repository.open();
+async function loadHome(snapshot, roster) {
+  const next = cloud ? await repository.openWithPeople(reconcilePeople, snapshot, roster) : await repository.open();
   const actor = repository.session?.user?.id;
   if (home?.id !== next?.id || (favoriteState && favoriteState.actor !== actor)) clearSharedData();
   home = next;
@@ -391,7 +398,7 @@ async function refreshCooked() {
     rows.some(row => row.cooked_at !== cooked.get(row.recipe_id)?.cooked_at);
   cooked.clear();
   for (const row of rows) cooked.set(row.recipe_id,row);
-  if (orderChanged && path() === 'menu' && !selection() && !busy) render();
+  if (orderChanged && path() === 'menu' && !selection() && !hasOpenInput()) render();
   const alive = new Set([...rows, ...familyRows].map(row => row.photo_path));
   for (const [path, url] of photoUrls) {
     if (!alive.has(path)) { URL.revokeObjectURL(url); photoUrls.delete(path); }
@@ -414,13 +421,22 @@ async function refreshShared() {
   const id = home.id;
   const epoch = jobEpoch;
   try {
-    const allowed = await repository.memberships();
+    const latest = await repository.readHousehold();
     if (epoch !== jobEpoch) return;
-    if (!allowed.some(row => row.id === id)) {
+    if (!latest || latest.id !== id) {
       await loadHome();
       if (!home) go('household');
       render();
       return;
+    }
+    if (!hasOpenInput()) {
+      const roster = await repository.members();
+      const people = reconcilePeople(latest.state.people ?? [], roster);
+      if (epoch !== jobEpoch) return;
+      if (!hasOpenInput() && (latest.revision > home.revision || people !== latest.state.people)) {
+        await loadHome(latest, roster);
+        if (!hasOpenInput() && ['settings','menu','stock','budget'].includes(path())) render();
+      }
     }
     await Promise.all([refreshJobs(), refreshCooked(), refreshFamilyRecipes(), syncFavorites()]);
   } catch (error) {
@@ -819,7 +835,7 @@ function settingsScreen() {
   if (cloud && selection() === 'invite') return accountUi.invite(issuedInvite, issuedInvite && inviteLink(issuedInvite.code));
   if (cloud && selection() === 'account') return accountUi.account(account?.email);
   if (cloud && selection() === 'password') return accountUi.changePassword();
-  return title('設定') + `<section class="surface">
+  return title('設定') + personalReviewCard() + `<section class="surface">
     ${cloud ? `<p class="list-row"><span>家族の名前</span><small>${e(home.name)}</small></p>` : ''}
     <a class="list-row allergy-entry" href="#${allergyRoute}">${icon('shield')}<span>アレルギー・苦手な食材</span>
     <small>${e(restrictionsSummary(getState().people))}</small>${icon('chevron-right')}</a>
@@ -844,16 +860,35 @@ function staplesScreen() {
     </form>`;
 }
 
+const accountMark = person => person.accountId ? '<small class="account-mark">アカウント</small>' : '';
+const reviewDismissal = () => 'kondate.family-reviewed.' + home.id + '.' + actorId();
+
+function personalReviewCard() {
+  const own = getState().people.find(person => person.accountId && person.accountId === actorId());
+  if (!own || (!own.temporaryName && own.allergiesConfirmed) || localStorage.getItem(reviewDismissal())) return '';
+  return `<section class="surface personal-review"><strong>あなたの呼び名とアレルギーを確かめてください</strong>
+    <a href="#settings/family/${encodeURIComponent(own.id)}">確かめる</a>
+    <button class="icon-button" type="button" data-action="dismiss-personal-review" aria-label="閉じる">${icon('x')}</button></section>`;
+}
+
 function familyScreen() {
   const people = getState().people;
-  if (!profileId && location.hash === '#settings/family/add') profileId = 'new';
+  if (!profileId) {
+    const segment = location.hash.split('/')[2];
+    if (segment === 'add') profileId = 'new';
+    else profileId = people.find(person => encodeURIComponent(person.id) === segment)?.id;
+  }
   const selected = people.find(person => person.id === profileId);
   const form = profileId ? profileForm(selected ?? {}) : '';
+  const candidates = profileLinkCandidates(people, actorId());
+  const linkPrompt = !form && candidates.length ? `<section class="screen-section surface">
+    <h2 class="list-row">この人はあなたですか？</h2>${candidates.map(person => `<button class="list-row"
+    data-action="link-person" data-id="${e(person.id)}"><span>${e(person.name)}として登録する</span>${icon('chevron-right')}</button>`).join('')}</section>` : '';
   return `<a class="back" href="#settings">${icon('chevron-left')}設定</a>` + title('家族') +
     (cloud && !form ? `<section><h2>アカウント</h2><a class="list-row surface" href="#settings/members"><span>家族のメンバー</span>${icon('chevron-right')}</a></section>` : '') +
-    (form ? '' : '<h2 class="screen-section">食事を作る相手</h2>') +
+    linkPrompt + (form ? '' : '<h2 class="screen-section">食事を作る相手</h2>') +
     (form || `<div class="surface">${people.map(person => `<button class="list-row" data-action="edit-person" data-id="${e(person.id)}">
-      <span>${e(person.name)}<small class="block muted">${person.inMenu === false ? '献立の人数に含めない' : e((person.goals ?? []).map(goal => GOALS[goal]).join('・'))}</small>
+      <span>${e(person.name)} ${accountMark(person)}<small class="block muted">${person.inMenu === false ? '献立の人数に含めない' : person.temporaryName ? '名前を変える' : e((person.goals ?? []).map(goal => GOALS[goal]).join('・'))}</small>
       ${person.allergies?.length ? `<small class="block muted">アレルギー：${e(person.allergies.join('・'))}</small>` : ''}</span>
       ${icon('chevron-right')}</button>`).join('')}
       <button class="list-row" data-action="add-person">${icon('plus')}<span>家族を追加</span>${icon('chevron-right')}</button></div>`) +
@@ -890,7 +925,7 @@ function allergiesScreen() {
   return `<a class="back" href="#settings">${icon('chevron-left')}設定</a>` + '<header class="page-head allergy-page-head"><h1><span>アレルギー・</span><span>苦手な食材</span></h1></header>' +
     (people.length ? `<ul class="plain allergy-people">${people.map(person=>`<li><a class="surface allergy-card"
       href="#${allergyRoute}/${encodeURIComponent(person.id)}">
-      <div class="allergy-card-heading"><strong>${e(person.name)}</strong>${icon('chevron-right')}</div>
+      <div class="allergy-card-heading"><strong>${e(person.name)} ${accountMark(person)}</strong>${icon('chevron-right')}</div>
       ${tags(person.allergies,'アレルギー')}${tags(person.dislikes,'苦手な食材')}</a></li>`).join('')}</ul>` :
       `<section class="surface allergy-card"><p>先に家族を追加してください。</p>
       <a class="quiet" href="#settings/family/add">家族を追加</a></section>`);
@@ -937,12 +972,13 @@ async function confirmUnmatchedAllergies(words) {
 }
 
 function profileForm(person) {
+  const required = person.accountId ? '' : ' required';
   return `<form class="surface settings-form" data-form="profile"><h2>${person.id ? '家族の設定' : '家族を追加'}</h2>
     ${field('名前', input('name', person.name, 'maxlength="40" required'))}
-    ${field('年齢', input('age', person.age, 'type="number" min="0" max="130" required inputmode="numeric"'))}
+    ${field('年齢', input('age', person.age, 'type="number" min="0" max="130" inputmode="numeric"' + required))}
     ${field('性別', select('sex', sexChoices, person.sex || 'private'))}
-    ${field('身長（cm）', input('height', person.height, 'type="number" min="20" max="275" step="0.1" required'))}
-    ${field('体重（kg）', input('weight', person.weight, 'type="number" min="1" max="450" step="0.1" required'))}
+    ${field('身長（cm）', input('height', person.height, 'type="number" min="20" max="275" step="0.1"' + required))}
+    ${field('体重（kg）', input('weight', person.weight, 'type="number" min="1" max="450" step="0.1"' + required))}
     ${field('ふだんの運動量', select('activity', activityChoices, person.activity || 'medium'))}
     <fieldset><legend>目的</legend>${chips('goals', Object.entries(GOALS), person.goals)}</fieldset>
     ${allergyFields(person)}
@@ -1214,6 +1250,7 @@ function render(focus = false) {
     if (link.hash === '#' + current) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
+  editing = false;
   app.innerHTML = home && !recoveryInfo ? (Object.hasOwn(screens, path()) ? screens[path()] : menuScreen)() : authScreen();
   syncChoices(app);
   if (home && path() === 'receipt' && draft) updateAllocation();
@@ -1481,11 +1518,20 @@ app.addEventListener('click', event => {
       go('menu/recipes');
       alertUser(row.status === 'saved' ? 'レシピを削除しました。' : '取り込みを破棄しました。');
     }),
+    'dismiss-personal-review': () => { localStorage.setItem(reviewDismissal(), '1'); render(); },
+    'link-person': () => work(async () => {
+      const people = linkProfile(getState().people, actorId(), id);
+      if (people === getState().people) return;
+      await save({ ...getState(), people });
+      render();
+    }),
     'add-person': () => { profileId = 'new'; render(); },
     'edit-person': () => { profileId = id; render(); },
     'cancel-person': () => {
       profileId = null;
+      editing = false;
       if (location.hash === '#settings/family/add') go(allergyRoute);
+      else if (location.hash.split('/')[2]) go('settings/family');
       else render();
     },
     'finish-guide': () => work(async () => { await save({ ...getState(), onboardingDone: true }); render(); }),
@@ -1906,7 +1952,8 @@ app.addEventListener('submit', event => {
       go('login');
       alertUser('新しいパスワードでログインしてください。');
     } else if (action === 'create') {
-      home = await repository.create(value('name'));
+      await repository.create(value('name'));
+      await loadHome();
       rememberInvite('');
       go('menu');
     } else if (action === 'join') {
@@ -1920,15 +1967,17 @@ app.addEventListener('submit', event => {
       if (!await confirmUnmatchedAllergies(restrictions.allergies) || !form.isConnected) return;
       if (action === 'allergies') {
         const id = form.dataset.person;
-        const people = getState().people.map(person=>person.id===id?{...person,...restrictions}:person);
+        const people = getState().people.map(person=>person.id===id?{...person,...restrictions,allergiesConfirmed: true}:person);
         await save({ ...getState(), people });
         go(allergyRoute);
         alertUser('アレルギー・苦手な食材を保存しました。');
         return;
       }
       const id = profileId === 'new' ? crypto.randomUUID() : profileId;
-      const person = { id, name: value('name').trim(), age: Number(value('age')),
-        sex: value('sex'), height: Number(value('height')), weight: Number(value('weight')),
+      const previous = getState().people.find(item => item.id === id);
+      const person = { ...previous, id, name: value('name').trim(), age: numberOrNull(value('age')),
+        ...(previous?.accountId ? { temporaryName: false, allergiesConfirmed: true } : {}),
+        sex: value('sex'), height: numberOrNull(value('height')), weight: numberOrNull(value('weight')),
         activity: value('activity'), goals: fields.getAll('goals'),
         ...restrictions,
         inMenu: profileId === 'new' || fields.has('inMenu') };
@@ -1938,6 +1987,7 @@ app.addEventListener('submit', event => {
       await save({ ...getState(), people });
       profileId = null;
       if (location.hash === '#settings/family/add') go(allergyRoute);
+      else if (location.hash.split('/')[2]) go('settings/family');
       alertUser('家族の設定を保存しました。');
     } else if (action === 'stock') {
       const id = stockId === 'new' ? crypto.randomUUID() : stockId;
@@ -2065,7 +2115,21 @@ try {
       refreshFamilyRecipes().catch(() => {});
     }
   }, 3500);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('./sw.js', import.meta.url)).catch(() => {});
+  if ('serviceWorker' in navigator) {
+    const serviceWorker = navigator.serviceWorker;
+    let controlled = Boolean(serviceWorker.controller);
+    serviceWorker.addEventListener('controllerchange', () => {
+      if (!controlled) { controlled = true; return; }
+      if (hasOpenInput()) updateBanner.hidden = false;
+      else location.reload();
+    });
+    serviceWorker.register(new URL('./sw.js', import.meta.url), { updateViaCache: 'none' })
+      .then(registration => {
+        const check = () => { if (!document.hidden) registration.update().catch(() => {}); };
+        document.addEventListener('visibilitychange', check);
+        addEventListener('pageshow', check);
+      }).catch(() => {});
+  }
 } catch {
   if (catalog && !repository.session && repository.mode === 'supabase') render();
   else app.innerHTML = '<p class="empty" role="alert">読み込めませんでした。ページを再読み込みしてください。</p>';

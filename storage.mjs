@@ -166,11 +166,34 @@ export class Supabase {
   }
 
   async open() {
-    this.home = null;
-    if (!this.session) return null;
-    const [household] = await this.request('/rest/v1/households?select=id,name,state,revision');
+    if (!this.session) return (this.home = null);
+    const household = await this.readHousehold();
     this.home = household ?? null;
     return this.home;
+  }
+
+  async readHousehold() {
+    const [household] = await this.request('/rest/v1/households?select=id,name,state,revision');
+    return household ?? null;
+  }
+
+  async openWithPeople(reconcile, first, roster) {
+    if (!this.session) return (this.home = null);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const household = attempt === 0 && first ? first : await this.readHousehold();
+      if (!household) return (this.home = null);
+      const people = reconcile(household.state.people ?? [], attempt === 0 && roster ? roster : await this.members());
+      if (people === household.state.people) {
+        if (this.home?.id === household.id && this.home.revision > household.revision) return this.home;
+        return (this.home = household);
+      }
+      try {
+        await this.save({ ...household.state, people }, household);
+        return this.home;
+      } catch (error) {
+        if (error.code !== '40001' || attempt === 2) throw error;
+      }
+    }
   }
 
   async create(name) {
@@ -232,9 +255,11 @@ export class Supabase {
   downloadPhoto(path) { return this.request(photoDownload + path, { blob: true }); }
   deletePhoto(path) { return this.request(photoBucket, { method: 'DELETE', value: { prefixes: [path] } }); }
 
-  async save(state) {
-    const revision = await this.rpc('save_household', { expected_revision: this.home.revision, next_state: state });
-    this.home = { ...this.home, state, revision };
+  async save(state, current = this.home) {
+    const revision = await this.rpc('save_household', { expected_revision: current.revision, next_state: state });
+    if (this.home?.id !== current.id || this.home.revision <= revision) {
+      this.home = { ...current, state, revision };
+    }
   }
 
   async enqueue(file) {

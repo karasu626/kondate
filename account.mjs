@@ -83,3 +83,31 @@ export function accountViews({ title, field, input, icon, escape: e }) {
         password('確認', 'confirm', 'new-password', 'もう一度') + submit('変更する'), 'novalidate'),
   };
 }
+
+const draftName = member => (member.email?.split('@')[0] || '家族').normalize('NFKC').slice(0,40);
+const nameKey = name => name?.normalize('NFKC').trim().toLowerCase();
+
+export function reconcilePeople(people, members) {
+  const linked = new Set(people.map(person => person.accountId));
+  const missing = members.filter(member => !linked.has(member.user_id));
+  if (!missing.length) return people;
+  return [...people, ...missing.map(member => ({
+    id: 'account-' + member.user_id, accountId: member.user_id, name: draftName(member),
+    temporaryName: true, allergiesConfirmed: false, sex: 'private', activity: 'medium', inMenu: true,
+  }))];
+}
+
+export function profileLinkCandidates(people, actor) {
+  const account = people.find(person => person.accountId === actor);
+  return account?.temporaryName ? people.filter(person => !person.accountId && nameKey(person.name) === nameKey(account.name)) : [];
+}
+
+export function linkProfile(people, actor, id) {
+  const manual = profileLinkCandidates(people, actor).find(person => person.id === id);
+  if (!manual) return people;
+  const generated = people.find(person => person.accountId === actor);
+  const combine = key => [...new Set([...(manual[key] ?? []), ...(generated[key] ?? [])])];
+  return people.filter(person => person !== generated).map(person => person === manual ?
+    { ...manual, accountId: actor, temporaryName: false,
+      allergies: combine('allergies'), dislikes: combine('dislikes'), allergiesConfirmed: generated.allergiesConfirmed } : person);
+}

@@ -386,3 +386,12 @@ details[open] > .detail-toggle .icon { transform: rotate(90deg); }
 .recipe-amount { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline;
   column-gap: var(--s1); flex: 0 1 auto; text-align: right; font-variant-numeric: tabular-nums; }
 .recipe-amount small { color: var(--muted); font-size: 13px; }
+
+.account-mark { display: inline-block; padding: 0 var(--s1); border-radius: var(--s1);
+  background: var(--pale); color: var(--accent); font-size: var(--body-sm, .8125rem); }
+.personal-review { display: grid; grid-template-columns: 1fr auto; gap: var(--s1) var(--s2);
+  padding: var(--s2) var(--s3); margin-bottom: var(--s3); }
+.personal-review .icon-button { grid-row: 1 / span 2; grid-column: 2; }
+.personal-review a { display: flex; width: fit-content; align-items: center; min-height: 44px; }
+.update-banner:not([hidden]) { display: flex; align-items: center; justify-content: space-between;
+  z-index: 4; padding-block: 0; }

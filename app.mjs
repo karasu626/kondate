@@ -1,12 +1,14 @@
+import { appVersion, legalVersion, legalNames, legalBody, legalLinks, consentControl } from './legal.mjs';
 import config from './config.js';
-import { cookingAmount } from './recipe-amounts.mjs';
+import { feedbackCsv, feedbackViews } from './feedback.mjs';
+import { cookingAmount, methodLiquids, scaledMethodLiquids } from './recipe-amounts.mjs';
 import { requiredAllergens, allergyCategories, allergyChoiceLabel, dislikeChoices, unmatchedAllergies,
   restrictionsFromForm, restrictionsSummary, recipeAllergens } from './allergy-settings.mjs';
 import { Favorites, preferFavoriteRecipes } from './favorites.mjs';
 import { familyBadge, familyRecipeDetail, familyRecipesForMenu, familyRecipeViews, editorBody, matchingIngredients, predictedBadge, recipePredictionValue,
   remainingRecipePredictions, removeRecipePredictionRow } from './family-recipes.mjs';
 import { accountViews, inviteJoinError, buildInviteLink, displayDateTime, reconcilePeople, profileLinkCandidates, linkProfile } from './account.mjs';
-import { resizeMealPhoto, mealSearchLinks } from './photo.mjs';
+import { resizeMealPhoto, mealSearchLinks, sharedPhotoViews } from './photo.mjs';
 import { places, storageRule, remainingDays, estimateExpiry, freezeStock, printedWeight, receiptIngredientKey } from './shelf.mjs';
 import { Local, Supabase } from './storage.mjs';
 import { foodCategories, expenseCategories, manualCandidates, createManualItem, editedManualItem,
@@ -50,13 +52,19 @@ let noticeTimer;
 const inviteKey = 'kondate.pending-invite';
 const cloud = repository.mode === 'supabase';
 let recoveryInfo = null;
+let legalRequired = false;
+let consentReturn = '';
 let pendingInvite = cloud ? sessionStorage.getItem(inviteKey) ?? '' : '';
 let issuedInvite, account, members, selectedMember, mealEditor;
+let accountDeleteDetails;
+let accountDeleteStep = 1;
 let refreshInProgress = false;
 let familyRows = [];
 let familyLoaded = false;
 let familyFilter = 'all';
 let myRecipesView = 'all';
+let retiredRecipeIds = [];
+let showRetirement = false;
 let favoriteState;
 let familySheet;
 let familyEditor;
@@ -70,6 +78,32 @@ app.addEventListener('change', event => { if (event.target.matches('input, selec
 updateBanner.querySelector('button').addEventListener('click', () => location.reload());
 const cooked = new Map();
 const photoUrls = new Map();
+const sharedImages = new Map();
+const downloadingShared = new Set();
+let sharedRows = [];
+let sharedRoute = '';
+let sharedReview = null;
+let sharedReviewActive = false;
+let sharedReviewPage = 0;
+let sharedAction = null;
+let role;
+let moderators = null;
+let sharedRefresh = false;
+let photoObserver;
+let myFeedback = null;
+let ownerFeedback = null;
+let feedbackDetail;
+let feedbackMatches = null;
+let feedbackQuery = '';
+let feedbackFilter = {kind:'',status:''};
+let feedbackPage = 0;
+let feedbackUnread = 0;
+let pendingWithdrawal = null;
+let feedbackUpload = null;
+let feedbackAttempt = null;
+const feedbackImages = new Map();
+const pendingFeedbackImages = new Set();
+const isModerator = () => role === 'owner' || role === 'moderator';
 
 const path = () => location.hash.slice(1).split('/')[0] || 'menu';
 const selection = () => location.hash.slice(1).split('/')[1] || '';
@@ -104,7 +138,9 @@ const named = (key, fallback = '') => catalog[key]?.[1] ??
 const ingredientOptions = () => Object.fromEntries([['', '選んでください'],
   ...Object.entries(catalog).map(([key, [, label]]) => [key, label])]);
 const empty = (description, action = '') => `<div class="empty"><p>${description}</p>${action}</div>`;
-const accountUi = accountViews({ title, field, input, icon, escape: e });
+const accountUi = accountViews({ title, field, input, select, icon, escape: e });
+const sharedUi = sharedPhotoViews({e,title,icon});
+const feedbackUi = feedbackViews({e,title,icon,field,select,dateTime:displayDateTime});
 
 function alertUser(message, error = false) {
   const dialog = app.querySelector('dialog[open]');
@@ -163,16 +199,31 @@ async function loadHome(snapshot, roster) {
   }
 }
 
+function legalScreen(page) {
+  const back = legalRequired ? 'accept-legal' : home ? 'settings' : 'login';
+  const head = `<a class="back" href="#${back}">${icon('chevron-left')}戻る</a>` + title(legalNames[page]);
+  return head + (page === 'about' ? `<div class="surface legal-document">
+    <p>おうち献立</p><p>バージョン ${appVersion}</p><p>運営者 karasu</p>
+    <a href="#settings/feedback">ご意見・直してほしいこと</a></div>` :
+    `<article class="surface legal-document">${legalBody(page,e)}
+      ${home && !legalRequired ? '<a href="#settings/feedback">ご意見・直してほしいこと</a>' : ''}</article>`);
+}
+
 function authScreen() {
   if (recoveryInfo) return accountUi.reset(recoveryInfo.email);
+  if (legalRequired) return title('利用規約とプライバシーポリシー') +
+    `<form class="surface settings-form" data-form="accept-legal">${legalLinks()}
+      ${consentControl()}<div class="actions"><button class="primary">同意して続ける</button></div>
+      <button class="list-row" type="button" data-action="logout">ログアウト</button></form>`;
   if (!repository.session) {
     if (path() === 'signup') return accountUi.signup();
     if (path() === 'forgot') return accountUi.forgot();
     return accountUi.login(pendingInvite);
   }
+  if (cloud && location.hash === '#settings/account/delete') return accountUi.deletion(accountDeleteDetails,accountDeleteStep);
   if (path() === 'new-household') return accountUi.create();
   if (path() === 'join') return accountUi.join(pendingInvite);
-  return accountUi.chooser();
+  return accountUi.chooser() + '<a class="list-row screen-section surface" href="#settings/account/delete">アカウントを削除</a>';
 }
 
 const validInvite = /^[A-HJ-NP-Z2-9]{8}$/;
@@ -229,7 +280,17 @@ async function attemptJoin(code) {
   return result;
 }
 
+async function checkLegalConsent() {
+  legalRequired = cloud && Boolean(repository.session) && !await repository.legalConsent(legalVersion);
+  return !legalRequired;
+}
+
 async function completeSignIn() {
+  if (!await checkLegalConsent()) {
+    consentReturn = '';
+    go('accept-legal');
+    return;
+  }
   await loadHome();
   if (pendingInvite) {
     const result = await attemptJoin(pendingInvite);
@@ -256,10 +317,28 @@ function clearSharedData() {
   selectedMember = null;
   pausedDrafts.clear();
   cooked.clear();
+  for (const url of sharedImages.values()) URL.revokeObjectURL(url);
+  sharedImages.clear();
+  sharedRows = [];
+  sharedRoute = '';
+  sharedReview = null;
+  sharedAction = null;
+  sharedReviewActive = false;
+  sharedReviewPage = 0;
+  role = undefined;
+  moderators = null;
+  myFeedback = null;
+  clearOwnerFeedback();
+  clearFeedbackUpload();
+  pendingWithdrawal = null;
+  feedbackAttempt = null;
+  for (const url of feedbackImages.values()) URL.revokeObjectURL(url);
+  feedbackImages.clear();
   familyRows = [];
   familyLoaded = false;
   familyFilter = 'all';
   myRecipesView = 'all';
+  showRetirement = false;
   favoriteState?.close();
   favoriteState = null;
   familySheet = null;
@@ -287,8 +366,21 @@ async function changeMealPhoto(editor, deleting = false) {
     try { await repository.deletePhoto(current); }
     catch { alertUser('表示は更新されました。以前の写真を保存先から削除できませんでした。', true); }
   }
+  const shouldShare = replacement && !editor.photoOnly && editor.share;
   closeMealEditor();
-  await refreshCooked().catch(() => {});
+  render();
+  if (shouldShare) {
+    try {
+      const file = await resizeMealPhoto(editor.original ?? editor.file, 'shared');
+      if (!await repository.shareRecipePhoto(editor.recipe,file)) {
+        alertUser('家族の記録に保存しました。いまは共有できません。', true);
+      } else alertUser('みんなのレシピ写真に追加しました。');
+    } catch {
+      alertUser('家族の記録に保存しました。いまは共有できません。', true);
+    }
+  }
+  closeMealEditor();
+  await Promise.allSettled([refreshCooked(),refreshSharedPhotos()]);
   render();
 }
 
@@ -306,10 +398,48 @@ function copyInvite(text) {
   });
 }
 
+async function loadAccountDelete() {
+  const hash = location.hash;
+  const actor = actorId();
+  const [profile,role,roster] = await Promise.all([
+    repository.account(),repository.role(),home ? repository.members() : Promise.resolve([]),
+  ]);
+  if (location.hash !== hash || actorId() !== actor) return;
+  accountDeleteDetails = {email:profile.email,role,members:roster};
+  render();
+}
+
 async function loadSettingsRoute() {
+  if (cloud && !home && repository.session && !legalRequired && location.hash === '#settings/account/delete') {
+    await loadAccountDelete();
+    return;
+  }
   if (!cloud || !home || path() !== 'settings') return;
   const screen = selection();
   const active = home.id;
+  if (screen === 'feedback') {
+    await loadFeedbackRoute();
+    return;
+  }
+  if (!screen || ['photo-review','moderators','feedback-inbox'].includes(screen)) {
+    const updated = await repository.role().catch(() => null);
+    if (home?.id !== active || path() !== 'settings' || selection() !== screen) return;
+    const changed = role !== updated;
+    role = updated;
+    if (role === 'owner' && (!screen || screen === 'feedback-inbox')) {
+      if (screen === 'feedback-inbox') await loadFeedbackRoute();
+      else {
+        feedbackUnread = await repository.unreadFeedback().catch(() => 0);
+        if (home?.id === active && path() === 'settings' && !selection() && !hasOpenInput()) render();
+      }
+    } else if (screen === 'photo-review' && isModerator()) {
+      await refreshPhotoReview();
+    } else if (screen === 'moderators' && role === 'owner') {
+      moderators = await repository.moderators();
+      if (home?.id === active && selection() === screen && !hasOpenInput()) render();
+    } else if (changed && !hasOpenInput()) render();
+    return;
+  }
   if (screen === 'members') {
     try {
       const rows = await repository.members();
@@ -319,6 +449,10 @@ async function loadSettingsRoute() {
       return;
     }
   } else if (screen === 'account') {
+    if (location.hash === '#settings/account/delete') {
+      await loadAccountDelete();
+      return;
+    }
     try {
       const user = await repository.account();
       if (home?.id === active) account = user;
@@ -360,6 +494,10 @@ function cookedActions(recipe) {
       <input type="file" id="meal-gallery" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" hidden>
       <button type="button" class="list-row" data-action="take-meal">${icon('camera')}<span>写真を撮る</span>${icon('chevron-right')}</button>
       <button type="button" class="list-row" data-action="pick-meal">${icon('plus')}<span>写真を選ぶ</span>${icon('chevron-right')}</button>
+      ${editor.photoOnly ? '' : `<label class="list-row share-opt-in">
+        <span>この写真をみんなのレシピ写真にする</span>
+        <input type="checkbox" name="share-meal" ${editor.share ? 'checked' : ''}></label>
+        <p class="muted share-guidance">顔・人・家の中が写っていない、料理だけの写真にしてください。</p>`}
       <div class="actions"><button class="primary" ${editor.photoOnly && !editor.file ? 'disabled' : ''}>保存する</button>
       ${editor.photoOnly && record?.photo_path ? `<button type="button" class="quiet" data-action="confirm-photo-delete">写真を削除する</button>` : ''}
       ${editor.deleting ? `<p>この写真を削除しますか？</p><button type="button" class="quiet" data-action="delete-photo">削除する</button>` : ''}</div>
@@ -376,7 +514,8 @@ const recipePhoto = id => familyRows.find(row => row.id === id)?.photo_path ?? c
 function applyPhotoUrls() {
   for (const frame of app.querySelectorAll('[data-meal-id]')) {
     const path = recipePhoto(Number(frame.dataset.mealId));
-    const url = photoUrls.get(path);
+    const shared = frame.closest('.recipe-detail') && sharedRoute === selection() ? sharedRows[0] : null;
+    const url = photoUrls.get(path) ?? sharedImages.get(shared?.id);
     const photo = frame.querySelector('.meal-photo');
     const fallback = frame.querySelector('.hero-art');
     if (fallback) fallback.hidden = Boolean(url);
@@ -388,6 +527,221 @@ function applyPhotoUrls() {
       photo.removeAttribute('src');
     }
   }
+}
+
+const sharedName = id => recipes.find(recipe => recipe.id === id)?.name ?? '料理';
+
+function setSharedImage(image, url) {
+  if (url) {
+    if (image.getAttribute('src') !== url) image.src = url;
+    image.hidden = false;
+  } else {
+    image.removeAttribute('src');
+    image.hidden = true;
+  }
+}
+
+async function fetchSharedImage(id) {
+  if (sharedImages.has(id) || downloadingShared.has(id)) return;
+  const epoch = jobEpoch;
+  downloadingShared.add(id);
+  try {
+    const file = await repository.downloadSharedPhoto(id);
+    if (epoch === jobEpoch && [...sharedRows,...(sharedReview ?? [])].some(row => row.id === id)) {
+      sharedImages.set(id,URL.createObjectURL(file));
+      applyPhotoUrls();
+      for (const image of app.querySelectorAll('[data-shared-photo],[data-shared-thumbnail]')) {
+        if (image.dataset.sharedPhoto === id) setSharedImage(image,sharedImages.get(id));
+      }
+    }
+  } catch { /* Unavailable images use the existing recipe artwork. */ }
+  finally { downloadingShared.delete(id); }
+}
+
+function wireSharedPhotos() {
+  photoObserver?.disconnect();
+  photoObserver = new IntersectionObserver(entries => {
+    for (const {target,isIntersecting} of entries) {
+      const image = target.querySelector('[data-shared-photo]');
+      if (isIntersecting && image?.dataset.sharedPhoto) fetchSharedImage(image.dataset.sharedPhoto);
+    }
+  }, {root:app,rootMargin:'144px'});
+  const thumbnails = sharedRoute === 'recipes' ? new Map(sharedRows.map(row=>[String(row.recipe_id),row.id])) : new Map();
+  for (const image of app.querySelectorAll('[data-shared-thumbnail]')) {
+    image.dataset.sharedPhoto = thumbnails.get(image.dataset.sharedThumbnail) ?? '';
+  }
+  for (const image of app.querySelectorAll('[data-shared-photo]')) {
+    const id = image.dataset.sharedPhoto;
+    setSharedImage(image,sharedImages.get(id));
+    if (id && !sharedImages.has(id)) photoObserver.observe(image.parentElement);
+  }
+}
+
+function updateGallery() {
+  const gallery = app.querySelector('#shared-recipe-gallery');
+  if (!gallery) return;
+  const rows = sharedRoute === selection() ? sharedRows : [];
+  const next = JSON.stringify(rows);
+  if (gallery.dataset.rows !== next) {
+    const scroll = gallery.querySelector('.shared-gallery')?.scrollLeft ?? 0;
+    gallery.dataset.rows = next;
+    gallery.innerHTML = sharedUi.gallery(rows);
+    const list = gallery.querySelector('.shared-gallery');
+    if (list) list.scrollLeft = scroll;
+  }
+}
+
+function pruneSharedImages() {
+  const active = new Set([...sharedRows,...(sharedReview ?? [])].map(row => row.id));
+  for (const [id,url] of sharedImages) if (!active.has(id)) {
+    URL.revokeObjectURL(url);
+    sharedImages.delete(id);
+  }
+}
+
+async function refreshSharedPhotos() {
+  if (!cloud || !home || path() !== 'menu' || sharedRefresh || document.hidden) return;
+  const route = selection();
+  const recipe = /^\d+$/.test(route) && recipes.some(item => item.id === Number(route)) ? Number(route) : null;
+  if (route !== 'recipes' && recipe == null) return;
+  const epoch = jobEpoch;
+  sharedRefresh = true;
+  try {
+    const rows = await repository.sharedRecipePhotos(recipe);
+    if (epoch !== jobEpoch || path() !== 'menu' || selection() !== route) return;
+    if (sharedRoute === route && JSON.stringify(sharedRows) === JSON.stringify(rows)) return;
+    sharedRoute = route;
+    sharedRows = rows;
+    pruneSharedImages();
+    updateGallery();
+    wireSharedPhotos();
+    applyPhotoUrls();
+    if (recipe && rows[0]) await fetchSharedImage(rows[0].id);
+  } finally { sharedRefresh = false; }
+}
+
+async function refreshRole() {
+  if (!cloud || !home || path() !== 'settings' || document.hidden) return;
+  const epoch = jobEpoch;
+  const updated = await repository.role();
+  if (epoch !== jobEpoch || path() !== 'settings' || updated === role) return;
+  role = updated;
+  if (!isModerator()) {
+    sharedReview = null;
+    sharedAction = null;
+    pruneSharedImages();
+  }
+  if (role !== 'owner') {
+    moderators = null;
+    clearOwnerFeedback();
+    pruneFeedbackImages();
+  }
+  if (!hasOpenInput() || ['photo-review','moderators','feedback-inbox'].includes(selection())) render();
+}
+
+async function refreshPhotoReview() {
+  const epoch = jobEpoch;
+  const active = sharedReviewActive;
+  const page = sharedReviewPage;
+  const rows = await repository.reviewRecipePhotos(active,page);
+  if (epoch !== jobEpoch || selection() !== 'photo-review' || active !== sharedReviewActive || page !== sharedReviewPage) return;
+  sharedReview = rows;
+  pruneSharedImages();
+  render();
+}
+
+const feedbackItem = () => location.hash.split('/')[2] || '';
+
+function clearOwnerFeedback() {
+  ownerFeedback = null;
+  feedbackDetail = undefined;
+  feedbackMatches = null;
+  feedbackQuery = '';
+  feedbackFilter = {kind:'',status:''};
+  feedbackPage = 0;
+  feedbackUnread = 0;
+}
+
+function clearFeedbackUpload() {
+  if (feedbackUpload) URL.revokeObjectURL(feedbackUpload.url);
+  feedbackUpload = null;
+}
+
+function updateFeedbackPreview() {
+  const preview = app.querySelector('.feedback-preview');
+  if (!preview) return;
+  preview.hidden = !feedbackUpload;
+  setSharedImage(preview.querySelector('img'), feedbackUpload?.url);
+}
+
+function pruneFeedbackImages() {
+  const paths = new Set([...(myFeedback ?? []),feedbackDetail].filter(Boolean).map(row=>row.attachment));
+  for (const [path,url] of feedbackImages) if (!paths.has(path)) {
+    URL.revokeObjectURL(url);
+    feedbackImages.delete(path);
+  }
+}
+
+function showFeedbackImages() {
+  const epoch = jobEpoch;
+  for (const image of app.querySelectorAll('[data-feedback-image]')) {
+    const path = image.dataset.feedbackImage;
+    const cached = feedbackImages.get(path);
+    if (cached) setSharedImage(image,cached);
+    else if (!pendingFeedbackImages.has(path)) {
+      pendingFeedbackImages.add(path);
+      repository.downloadFeedback(path).then(blob=>{
+        if (epoch !== jobEpoch || ![...(myFeedback ?? []),feedbackDetail].some(row=>row?.attachment===path)) return;
+        const url = URL.createObjectURL(blob);
+        feedbackImages.set(path,url);
+        for (const current of app.querySelectorAll('[data-feedback-image]')) {
+          if (current.dataset.feedbackImage === path) setSharedImage(current,url);
+        }
+      }).catch(()=>{}).finally(()=>pendingFeedbackImages.delete(path));
+    }
+  }
+}
+
+async function loadFeedbackRoute(force = false) {
+  const hash = location.hash;
+  const epoch = jobEpoch;
+  const active = () => location.hash === hash && epoch === jobEpoch;
+  if (selection() === 'feedback') {
+    const list = await repository.myFeedback();
+    if (!active()) return;
+    myFeedback = list;
+  } else if (selection() === 'feedback-inbox' && role === 'owner') {
+    if (feedbackItem()) {
+      const selected = feedbackItem();
+      const row = /^[0-9a-f-]{36}$/.test(selected) ? await repository.openFeedback(selected) : null;
+      if (!active() || role !== 'owner') return;
+      feedbackDetail = row;
+    } else {
+      const list = await repository.ownerFeedback(feedbackFilter.kind,feedbackFilter.status,feedbackPage);
+      if (!active() || role !== 'owner') return;
+      ownerFeedback = list;
+    }
+  }
+  pruneFeedbackImages();
+  if (active() && (force || !hasOpenInput())) render();
+}
+
+async function downloadFeedbackCsv() {
+  const records = [];
+  for (let page = 0; ; page++) {
+    const rows = await repository.ownerFeedback(feedbackFilter.kind,feedbackFilter.status,page);
+    records.push(...rows);
+    if (rows.length < 40) break;
+  }
+  const url = URL.createObjectURL(new Blob([feedbackCsv(records)],{type:'text/csv;charset=utf-8'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'kondate-feedback-' + today() + '.csv';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),5000);
+  alertUser(`CSVを書き出しました（${records.length}件）。`);
 }
 
 async function refreshCooked() {
@@ -649,10 +1003,18 @@ async function syncFavorites() {
     .map(([id]) => id).join(',');
   const before = order();
   let rejected;
-  try { rejected = await state.sync(); }
+  try {
+    state.retireRecipes(retiredRecipeIds);
+    rejected = await state.sync();
+    if (state.retireRecipes(retiredRecipeIds)) rejected.push(...await state.sync());
+  }
   catch { return; }
   if (state !== favoriteState) return;
-  if (before !== order() || rejected.length) updateFavoritesScreen();
+  const onShelf = path()==='menu' && selection()==='recipes' && familyFilter==='mine';
+  if (onShelf && state.takeRetirementNotice()) {
+    showRetirement = true;
+    updateFavoritesScreen();
+  } else if (before !== order() || rejected.length) updateFavoritesScreen();
   if (rejected.length) alertUser('このレシピのお気に入りを反映できませんでした。',true);
 }
 
@@ -688,10 +1050,17 @@ function recipeSuggestions(items, favorites = new Map()) {
   return `<ul class="surface plain">${items.map(recipe => `<li>${recipeSuggestion(recipe,false,favorites.has(recipe.id))}</li>`).join('')}</ul>`;
 }
 
+function sharedThumbnail(item) {
+  return cloud ? `<img alt="" class="shared-thumbnail" data-shared-thumbnail="${item.id}" hidden>` : '';
+}
+
 function menuScreen() {
   const route = selection();
   if (route === 'recipes') return privateViews().collection(
-    recipes, familyRows, familyFilter, familySheet, cloud, myRecipesView, favoriteRecipes(), heartButton);
+    recipes, familyRows, familyFilter, familySheet, cloud, myRecipesView, favoriteRecipes(), heartButton, sharedThumbnail,
+    showRetirement && familyFilter === 'mine');
+  if (retiredRecipeIds.includes(Number(route))) return title('このレシピは入れ替えました') +
+    '<a class="button" href="#menu/recipes">レシピ集へ</a>';
   if (cloud && route === 'write-recipe') return openFamilyEditor(null, route);
   if (cloud && route === 'scan-recipe') return privateViews().photo();
   if (cloud && route === 'scan-wait') return privateViews().scanning();
@@ -796,19 +1165,25 @@ function privateAmount(item) {
 function recipeScreen(recipe) {
   const servings = recipe.custom ? recipe.servings : membersForMenu(getState().people).length || recipe.servings;
   const row = familyRows.find(row => row.id === recipe.id);
+  const scale = servings / recipe.servings;
+  const present = new Set(recipe.coverage?.map(item=>item.key));
+  const extraLiquids = recipe.custom ? [] : methodLiquids(recipe.steps,scale).filter(([key])=>!present.has(key));
   const fromCollection = location.hash.split('/')[2] === 'recipes';
   const back = fromCollection ? '<a class="back" href="#menu/recipes">'+icon('chevron-left')+'レシピ集</a>' :
     '<a class="back" href="#menu">'+icon('chevron-left')+'献立</a>';
   return recipe.custom ? privateRecipeScreen(recipe, row, servings) : back +
     `<header class="page-head recipe-title recipe-detail-head"><h1 aria-label="${e(recipe.name)}">${[...(wordSegments?.segment(recipe.name) ?? [{segment:recipe.name}])]
       .map(({segment}) => `<span>${e(segment)}</span>`).join('')}</h1>${heartButton(recipe)}</header>` +
-    `<div class="recipe-meta">${mealFacts(recipe)}</div><div class="surface">${mealArt(recipe)}</div>
+    `<div class="recipe-meta">${mealFacts(recipe)}</div><div class="surface recipe-detail">${mealArt(recipe)}</div>
+    <div id="shared-recipe-gallery"></div>
     ${cloud ? cookedActions(recipe) : ''}${nutrientSection(recipe)}
     <section class="screen-section"><h2>材料 <small>${servings}人分</small></h2><ul class="surface plain">
     ${recipe.coverage.map(item => `<li class="list-row"><span>${e(named(item.key))}${item.thaw ? ' <small class="muted">解凍が必要</small>' : ''}</span>
-      ${amountLabel(cookingAmount(item.key,item.grams,measures))}</li>`).join('')}</ul>
+      ${amountLabel(['water','dashi'].includes(item.key) ? {label:Math.round(item.grams)+'ml'} :
+        cookingAmount(item.key,item.grams,measures))}</li>`).join('')}
+    ${extraLiquids.map(([key,label])=>`<li class="list-row"><span>${key==='water'?'水':'だし'}</span>${amountLabel({label})}</li>`).join('')}</ul>
     <p class="muted">アレルゲン　${e(recipeAllergens(recipe,catalog).join('、') || '登録項目なし')}。市販品は原材料表示も確認してください。</p></section>
-    <section class="screen-section"><h2>作り方</h2><ol class="surface steps">${recipe.steps.map(step => `<li>${e(step)}</li>`).join('')}</ol></section>
+    <section class="screen-section"><h2>作り方</h2><ol class="surface steps">${recipe.steps.map(step => `<li>${e(scaledMethodLiquids(step,scale))}</li>`).join('')}</ol></section>
     ${searchOptions(recipe)}`;
 }
 
@@ -828,12 +1203,22 @@ function privateRecipeScreen(recipe, row, servings) {
 }
 
 function settingsScreen() {
+  if (cloud && selection() === 'feedback') return feedbackUi.member(myFeedback);
+  if (cloud && selection() === 'feedback-inbox' && role === 'owner') {
+    return feedbackItem() ? feedbackUi.detail(feedbackDetail,feedbackMatches,feedbackQuery) :
+      feedbackUi.inbox(ownerFeedback,feedbackFilter,feedbackPage);
+  }
   if (selection() === 'family') return familyScreen();
   if (selection() === 'allergies') return allergiesScreen();
   if (selection() === 'staples') return staplesScreen();
   if (cloud && selection() === 'members') return accountUi.members(members, selectedMember);
   if (cloud && selection() === 'invite') return accountUi.invite(issuedInvite, issuedInvite && inviteLink(issuedInvite.code));
-  if (cloud && selection() === 'account') return accountUi.account(account?.email);
+  if (cloud && selection() === 'account') return location.hash === '#settings/account/delete' ?
+    accountUi.deletion(accountDeleteDetails,accountDeleteStep) : accountUi.account(account?.email);
+  if (cloud && selection() === 'photo-review' && isModerator()) return `<a class="back" href="#settings">${icon('chevron-left')}設定</a>`
+    + title('みんなの写真の確認') + sharedUi.review(sharedReview,sharedReviewActive,sharedReviewPage,sharedName);
+  if (cloud && selection() === 'moderators' && role === 'owner') return `<a class="back" href="#settings">${icon('chevron-left')}設定</a>`
+    + sharedUi.moderators(moderators);
   if (cloud && selection() === 'password') return accountUi.changePassword();
   return title('設定') + personalReviewCard() + `<section class="surface">
     ${cloud ? `<p class="list-row"><span>家族の名前</span><small>${e(home.name)}</small></p>` : ''}
@@ -843,9 +1228,17 @@ function settingsScreen() {
     <a class="list-row" href="#settings/staples"><span>いつもある調味料</span>${icon('chevron-right')}</a>
     ${cloud ? `<a class="list-row" href="#settings/account"><span>アカウント</span>${icon('chevron-right')}</a>
     <a class="list-row" href="#settings/invite"><span>家族を招待</span>${icon('chevron-right')}</a>
+    <a class="list-row" href="#settings/feedback"><span>ご意見・直してほしいこと</span>${icon('chevron-right')}</a>
+    ${role==='owner' ? `<a class="list-row" href="#settings/feedback-inbox"><span>届いた意見</span>
+      ${feedbackUnread ? `<small class="feedback-status" aria-label="未読${feedbackUnread}件">${feedbackUnread}</small>` : ''}
+      ${icon('chevron-right')}</a>` : ''}
+    ${isModerator() ? `<a class="list-row" href="#settings/photo-review"><span>みんなの写真の確認</span>${icon('chevron-right')}</a>` : ''}
+    ${role === 'owner' ? `<a class="list-row" href="#settings/moderators"><span>モデレーター</span>${icon('chevron-right')}</a>` : ''}
     <button class="list-row" type="button" data-action="logout">ログアウト</button>` : ''}
     </section>` + (cloud ? `<section class="screen-section"><h2>アカウントの設定</h2>
-    <div class="surface"><a class="list-row" href="#settings/password"><span>パスワードを変更</span>${icon('chevron-right')}</a></div></section>` : '');
+    <div class="surface"><a class="list-row" href="#settings/password"><span>パスワードを変更</span>${icon('chevron-right')}</a></div></section>` : '') +
+    `<section class="screen-section surface">${Object.entries(legalNames).map(([page,label])=>
+      `<a class="list-row" href="#${page}"><span>${label}</span>${icon('chevron-right')}</a>`).join('')}</section>`;
 }
 
 function staplesScreen() {
@@ -960,8 +1353,8 @@ function allergyFields(person) {
     <p class="muted allergy-mark-note"><span aria-hidden="true">義務</span> の印は包装に必ず書かれる品目です。</p>
     ${allergyCategories.map(([title, words]) => `<section><h3>${title}</h3><div class="chips">
       ${words.map(word => `<label><input name="allergy-choice" type="checkbox" value="${e(word)}"
-        ${exact.includes(word) ? 'checked' : ''}><span>${e(allergyChoiceLabel(word))}
-        ${required.has(word) ? ' <small class="mandatory-mark">義務</small>' : ''}</span></label>`).join('')}</div></section>`).join('')}
+        ${exact.includes(word) ? 'checked' : ''}><span><b class="allergy-choice-name">${e(allergyChoiceLabel(word))}</b>
+        ${required.has(word) ? '<small class="mandatory-mark">義務</small>' : ''}</span></label>`).join('')}</div></section>`).join('')}
     ${field('一覧にないアレルギー',input('allergies',exact.filter(word=>!choices.has(word)).join('、'),
       'maxlength="200" placeholder="複数は「、」で区切る"'))}</fieldset>
     <fieldset class="allergy-fields dislike-fields"><legend>苦手な食材</legend>
@@ -1300,14 +1693,18 @@ const screens = { menu: menuScreen, family: familyScreen, settings: settingsScre
   stock: stockScreen, budget: budgetScreen };
 
 function render(focus = false) {
-  nav.hidden = !home || Boolean(recoveryInfo);
+  nav.hidden = !home || Boolean(recoveryInfo) || legalRequired;
   const current = path() === 'family' ? 'settings' : path();
   for (const link of nav.querySelectorAll('a')) {
     if (link.hash === '#' + current) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   editing = false;
-  app.innerHTML = home && !recoveryInfo ? (Object.hasOwn(screens, path()) ? screens[path()] : menuScreen)() : authScreen();
+  const route = path();
+  app.innerHTML = Object.hasOwn(legalNames,route) && (route !== 'about' || home) ? legalScreen(route) :
+    home && !recoveryInfo && !legalRequired ? (Object.hasOwn(screens,route) ? screens[route] : menuScreen)() : authScreen();
+  if (home && sharedAction) app.insertAdjacentHTML('beforeend',sharedUi.dialog(sharedAction));
+  if (home && pendingWithdrawal) app.insertAdjacentHTML('beforeend',feedbackUi.withdraw());
   syncChoices(app);
   if (home && path() === 'receipt' && draft) updateAllocation();
   if (focus) app.focus({ preventScroll: true });
@@ -1320,10 +1717,18 @@ function render(focus = false) {
       captureOpen = false;
       familySheet = null;
       selectedMember = null;
+      sharedAction = null;
+      pendingWithdrawal = null;
       closeMealEditor();
       render();
     });
     sheet.showModal();
+  }
+  updateGallery();
+  if (cloud) {
+    wireSharedPhotos();
+    updateFeedbackPreview();
+    showFeedbackImages();
   }
   applyPhotoUrls();
 }
@@ -1524,7 +1929,14 @@ app.addEventListener('click', event => {
   const actions = {
     'private-open': () => { familySheet = 'add'; render(); },
     'private-close': () => { familySheet = null; renderFamilyEditor(); },
-    'private-filter': () => { familyFilter = id; if (id === 'mine') myRecipesView = 'all'; render(); },
+    'private-filter': () => {
+      familyFilter = id;
+      if (id === 'mine') {
+        myRecipesView = 'all';
+        if (favoriteState?.takeRetirementNotice()) showRetirement = true;
+      } else showRetirement = false;
+      render();
+    },
     'my-recipes-view': () => { myRecipesView = id; render(); },
     'toggle-favorite': () => toggleFavorite(index),
     'private-camera': () => go('menu/scan-recipe'),
@@ -1692,7 +2104,48 @@ app.addEventListener('click', event => {
       if (removedSelf) { await loadHome(); go('household'); render(); }
       else { members = await repository.members(); render(); }
     }),
-    'open-meal': () => { mealEditor = { recipe: Number(id), photoOnly: false }; render(); },
+    'open-meal': () => { mealEditor = { recipe: Number(id), photoOnly: false, share:true }; render(); },
+    'account-delete-next': () => { accountDeleteStep = 2; render(); },
+    'account-delete-back': () => { accountDeleteStep = 1; render(); },
+    'feedback-pick': () => app.querySelector('#feedback-attachment').click(),
+    'feedback-clear': () => {
+      clearFeedbackUpload();
+      app.querySelector('#feedback-attachment').value = '';
+      updateFeedbackPreview();
+    },
+    'feedback-ask-withdraw': () => {
+      pendingWithdrawal = id;
+      const dialog = document.createElement('template');
+      dialog.innerHTML = feedbackUi.withdraw();
+      const modal = dialog.content.firstElementChild;
+      app.append(modal);
+      modal.addEventListener('close',()=>{ pendingWithdrawal=null; modal.remove(); },{once:true});
+      modal.showModal();
+    },
+    'feedback-close': () => app.querySelector('dialog[open]')?.close(),
+    'feedback-page': () => work(async () => {
+      feedbackPage = Math.max(0,feedbackPage + index);
+      await loadFeedbackRoute(true);
+      app.scrollTop = 0;
+    }),
+    'feedback-export': () => work(downloadFeedbackCsv),
+    'shared-report': () => { sharedAction = {id,kind:'report'}; render(); },
+    'shared-remove': () => { sharedAction = {id,kind:'remove'}; render(); },
+    'shared-delete': () => { sharedAction = {id,kind:'delete'}; render(); },
+    'remove-moderator': () => { sharedAction = {id,kind:'remove-moderator'}; render(); },
+    'close-shared-dialog': () => { sharedAction = null; render(); },
+    'shared-review-filter': () => work(async () => {
+      sharedReviewActive = id === 'active'; sharedReviewPage = 0; await refreshPhotoReview();
+    }),
+    'shared-review-page': () => work(async () => {
+      sharedReviewPage = Math.max(0,sharedReviewPage + index); await refreshPhotoReview();
+    }),
+    'shared-hide': () => work(async () => {
+      await repository.hideSharedPhoto(id); await refreshPhotoReview();
+    }),
+    'shared-restore': () => work(async () => {
+      await repository.restoreSharedPhoto(id); await refreshPhotoReview();
+    }),
     'edit-meal': () => { mealEditor = { recipe: Number(id), photoOnly: true }; render(); },
     'close-meal': () => { closeMealEditor(); render(); },
     'pick-meal': () => document.querySelector('#meal-gallery').click(),
@@ -1702,6 +2155,8 @@ app.addEventListener('click', event => {
     month: () => shiftMonth(index),
     logout: () => work(async () => {
       await repository.logout();
+      legalRequired = false;
+      consentReturn = '';
       home = null;
       account = null;
       rememberInvite('');
@@ -1810,6 +2265,19 @@ app.addEventListener('input', event => {
 
 app.addEventListener('change', event => {
   const chosen = event.target;
+  if (chosen.id === 'feedback-attachment' && chosen.files[0]) {
+    const file = chosen.files[0];
+    chosen.value = '';
+    return work(async()=>{
+      const resized = await resizeMealPhoto(file,'shared');
+      if (!chosen.isConnected) return;
+      clearFeedbackUpload();
+      feedbackUpload = {file:resized,url:URL.createObjectURL(resized)};
+      editing = true;
+      updateFeedbackPreview();
+    });
+  }
+  if (chosen.name === 'share-meal' && mealEditor) mealEditor.share = chosen.checked;
   updateEditedPrediction(chosen);
   if (['recipe-camera','recipe-file','recipe-meal-file'].includes(chosen.id)) {
     const file = chosen.files?.[0];
@@ -1850,6 +2318,7 @@ app.addEventListener('change', event => {
       if (mealEditor !== editor) return;
       if (editor.preview) URL.revokeObjectURL(editor.preview);
       editor.file = image;
+      editor.original = file;
       editor.preview = URL.createObjectURL(image);
       editor.deleting = false;
       render();
@@ -1996,11 +2465,23 @@ app.addEventListener('submit', event => {
       form.reset();
       go('settings');
       alertUser('パスワードを変更しました。');
+    } else if (action === 'accept-legal' && repository.session && legalRequired) {
+      if (!fields.has('legal-consent')) throw new Error('内容を確認して同意してください。');
+      await repository.acceptLegal(legalVersion);
+      const destination = consentReturn;
+      consentReturn = '';
+      if (destination && !pendingInvite && await checkLegalConsent()) {
+        await loadHome();
+        go(home ? destination : 'household');
+      } else await completeSignIn();
     } else if (action === 'signup') {
+      if (!fields.has('legal-consent')) throw new Error('内容を確認して同意してください。');
       if (value('password') !== value('confirm')) throw new Error('確認用のパスワードが一致しません。');
       const signedIn = await repository.signup(value('email'), value('password'));
-      if (signedIn) await completeSignIn();
-      else {
+      if (signedIn) {
+        await repository.acceptLegal(legalVersion);
+        await completeSignIn();
+      } else {
         go('login');
         alertUser('ログイン画面からお試しください。ログインできない場合は家族の管理者に連絡してください。');
       }
@@ -2030,6 +2511,93 @@ app.addEventListener('submit', event => {
     } else if (action === 'join') {
       const result = await attemptJoin(value('code'));
       if (result !== 'joined') throw new Error(inviteJoinError[result] || '家族に参加できませんでした。');
+    } else if (action === 'delete-account' && cloud && accountDeleteDetails && accountDeleteStep === 2) {
+      const email = value('email').trim().toLowerCase();
+      if (email !== accountDeleteDetails.email.toLowerCase()) throw new Error('メールアドレスが一致しません。');
+      if (form.elements.successor && !value('successor')) throw new Error('引き継ぐ人を選んでください。');
+      await repository.deleteAccount(email,value('successor'));
+      home = null;
+      account = null;
+      accountDeleteDetails = null;
+      legalRequired = false;
+      clearSharedData();
+      rememberInvite('');
+      go('login');
+      alertUser('アカウントを削除しました。');
+    } else if (action === 'feedback-send') {
+      const details = { kind:value('kind'),screen:value('screen'),message:value('message').trim(),attachment:feedbackUpload?.file };
+      if (!details.kind || !details.message) throw new Error('種類と本文を入力してください。');
+      const key = [details.kind,details.screen,details.message,feedbackUpload?.url].join('\u0000');
+      if (feedbackAttempt?.key !== key) feedbackAttempt = {key,id:crypto.randomUUID()};
+      if (!await repository.sendFeedback(feedbackAttempt.id,details)) {
+        throw new Error('意見を送れるのは1日20件までです。');
+      }
+      feedbackAttempt = null;
+      clearFeedbackUpload();
+      form.reset();
+      syncChoices(form);
+      await loadFeedbackRoute(true);
+      alertUser('ありがとうございます。届きました。');
+    } else if (action === 'feedback-withdraw' && pendingWithdrawal) {
+      await repository.withdrawFeedback(pendingWithdrawal);
+      pendingWithdrawal = null;
+      form.closest('dialog')?.close();
+      const draft = app.querySelector('[data-form=feedback-send]');
+      if (draft && (draft.elements.message.value || feedbackUpload)) {
+        const list = await repository.myFeedback();
+        const own = app.querySelector('.feedback-list');
+        if (own) {
+          const replacement = document.createElement('template');
+          replacement.innerHTML = feedbackUi.member(list);
+          own.parentElement.replaceWith(replacement.content.querySelector('.screen-section'));
+        }
+        myFeedback = list;
+        pruneFeedbackImages();
+        showFeedbackImages();
+        alertUser('意見を取り消しました。');
+        return;
+      }
+      await loadFeedbackRoute(true);
+      alertUser('意見を取り消しました。');
+    } else if (action === 'feedback-filter' && role === 'owner') {
+      feedbackFilter = { kind:value('kind'), status:value('status') };
+      feedbackPage = 0;
+      await loadFeedbackRoute(true);
+    } else if (action === 'feedback-update' && role === 'owner') {
+      if (!await repository.updateFeedback(feedbackItem(),value('status'),value('reply'))) throw new Error('この意見を更新できませんでした。');
+      await loadFeedbackRoute(true);
+      alertUser('状態と返事を保存しました。');
+    } else if (action === 'feedback-find' && role === 'owner') {
+      feedbackQuery = value('query').trim();
+      if (!feedbackQuery) throw new Error('検索したい言葉を入力してください。');
+      feedbackMatches = (await repository.ownerFeedback('','',0,feedbackQuery)).filter(row=>row.id!==feedbackItem());
+    } else if (action === 'feedback-merge' && role === 'owner') {
+      const destination = value('destination');
+      if (!destination) throw new Error('まとめ先を選んでください。');
+      if (!await repository.mergeFeedback(feedbackItem(),destination)) throw new Error('意見をまとめられませんでした。');
+      go('settings/feedback-inbox/'+destination);
+      alertUser('同じ内容の意見をまとめました。');
+    } else if (action === 'moderator' && role === 'owner') {
+      const result = await repository.addModerator(value('email'));
+      if (result === 'unregistered') throw new Error('先にアプリに登録してもらってください。');
+      if (result === 'owner') throw new Error('このアカウントはオーナーです。');
+      moderators = await repository.moderators();
+      alertUser('モデレーターを追加しました。');
+    } else if (action === 'shared-photo-action' && sharedAction) {
+      const { id, kind } = sharedAction;
+      if (kind === 'remove-moderator') {
+        await repository.removeModerator(id);
+        moderators = await repository.moderators();
+      } else if (kind === 'report') {
+        await repository.reportSharedPhoto(id,value('reason'));
+        alertUser('写真を報告しました。');
+      } else {
+        await repository.removeSharedPhoto(id);
+        alertUser('みんなの写真から外しました。');
+      }
+      sharedAction = null;
+      if (selection() === 'photo-review') await refreshPhotoReview();
+      else await refreshSharedPhotos().catch(() => {});
     } else if (action === 'meal' && mealEditor) {
       await changeMealPhoto(mealEditor);
       return;
@@ -2147,10 +2715,20 @@ addEventListener('hashchange', async () => {
   profileId = null;
   selectedMember = null;
   closeMealEditor();
+  sharedAction = null;
+  pendingWithdrawal = null;
+  if (selection() !== 'recipes' || path() !== 'menu') showRetirement = false;
+  accountDeleteDetails = null;
+  accountDeleteStep = 1;
+  feedbackDetail = undefined;
+  feedbackMatches = null;
+  feedbackQuery = '';
+  if (selection() !== 'feedback') { clearFeedbackUpload(); feedbackAttempt = null; }
   if (await consumeAuthLink() && repository.session && !recoveryInfo) await completeSignIn().catch(error => alertUser(error.message, true));
   render(true);
   app.scrollTop = 0;
   refreshShared().catch(() => {});
+  refreshSharedPhotos().catch(() => {});
   loadSettingsRoute().catch(() => {});
 });
 addEventListener('storage', event => {
@@ -2165,8 +2743,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 try {
-  [catalog, master, recipes, shelf, assetSources, categoryMap, measures] = await Promise.all(
-    ['ingredients', 'foods', 'recipes', 'shelf-life', 'asset-sources', 'ingredient-categories', 'recipe-measures'].map(async file => {
+  [catalog, master, recipes, shelf, assetSources, categoryMap, measures, retiredRecipeIds] = await Promise.all(
+    ['ingredients', 'foods', 'recipes', 'shelf-life', 'asset-sources', 'ingredient-categories', 'recipe-measures', 'retired-recipe-ids'].map(async file => {
     const response = await fetch(new URL('./data/' + file + '.json', import.meta.url));
     if (!response.ok) throw new Error('データを読み取れませんでした。');
     return response.json();
@@ -2175,12 +2753,19 @@ try {
   const incoming = await consumeAuthLink();
   if (!recoveryInfo) {
     if (incoming && repository.session) await completeSignIn();
-    else await loadHome();
+    else if (await checkLegalConsent()) await loadHome();
+    else {
+      consentReturn = path() === 'accept-legal' ? '' : location.hash.slice(1);
+      if (!Object.hasOwn(legalNames,path())) go('accept-legal');
+    }
   }
   render();
   refreshShared().catch(() => {});
+  refreshSharedPhotos().catch(() => {});
   loadSettingsRoute().catch(() => {});
   setInterval(() => refreshShared().catch(() => {}), 12_000);
+  setInterval(() => refreshSharedPhotos().catch(() => {}), 3000);
+  setInterval(() => refreshRole().catch(() => {}), 5000);
   setInterval(() => {
     if (cloud && home && !busy && path() === 'menu' && selection().startsWith('import-') && !familyEditor) {
       refreshFamilyRecipes().catch(() => {});

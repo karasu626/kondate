@@ -3,6 +3,10 @@ import { emptyState } from './model.mjs';
 const key = 'kondate.local.v1';
 const authKey = 'kondate.auth.v1';
 const photoBucket = '/storage/v1/object/kondate-meal-photos';
+const sharedPhotoBucket = '/storage/v1/object/kondate-shared-recipe-photos';
+const sharedPhotoDownload = '/storage/v1/object/authenticated/kondate-shared-recipe-photos/';
+const feedbackBucket = '/storage/v1/object/kondate-feedback-attachments';
+const feedbackDownload = '/storage/v1/object/authenticated/kondate-feedback-attachments/';
 const photoDownload = '/storage/v1/object/authenticated/kondate-meal-photos/';
 
 export class Local {
@@ -103,6 +107,13 @@ export class Supabase {
       throw error;
     }
   }
+
+  async legalConsent(version) {
+    const [record] = await this.request('/rest/v1/kondate_legal_acceptance?select=agreed_at&version=eq.'+encodeURIComponent(version));
+    return record?.agreed_at ?? null;
+  }
+
+  acceptLegal(version) { return this.rpc('accept_kondate_legal',{document_version:version}); }
 
   async signup(email, password) {
     const session = await this.request('/auth/v1/signup',
@@ -254,6 +265,97 @@ export class Supabase {
 
   downloadPhoto(path) { return this.request(photoDownload + path, { blob: true }); }
   deletePhoto(path) { return this.request(photoBucket, { method: 'DELETE', value: { prefixes: [path] } }); }
+
+  sharedRecipePhotos(recipe = null) { return this.rpc('list_shared_recipe_photos', { recipe }); }
+  role() { return this.rpc('my_kondate_role', {}); }
+  moderators() { return this.rpc('list_kondate_moderators', {}); }
+  addModerator(email) { return this.rpc('add_kondate_moderator', { email }); }
+  removeModerator(member) { return this.rpc('remove_kondate_moderator', { member }); }
+  reviewRecipePhotos(showVisible,page) { return this.rpc('review_recipe_photos', { show_visible:showVisible, page }); }
+  hideSharedPhoto(id) { return this.rpc('hide_shared_recipe_photo', { photo:id }); }
+
+  downloadSharedPhoto(id) { return this.request(sharedPhotoDownload + encodeURIComponent(id) + '.jpg', { blob:true }); }
+
+  async shareRecipePhoto(recipe, file) {
+    const id = await this.rpc('reserve_shared_recipe_photo', { recipe });
+    if (!id) return false;
+    try {
+      await this.request(sharedPhotoBucket + '/' + encodeURIComponent(id) + '.jpg', { method:'POST', binary:file });
+      if (!await this.rpc('publish_shared_recipe_photo', { photo:id })) throw new Error('写真を共有できませんでした。');
+      return true;
+    } catch (error) {
+      await this.removeSharedPhoto(id).catch(() => {});
+      throw error;
+    }
+  }
+
+  async removeSharedPhoto(id) {
+    if (!await this.rpc('remove_shared_recipe_photo', { photo:id })) return false;
+    await this.request(sharedPhotoBucket + '/' + encodeURIComponent(id) + '.jpg', { method:'DELETE' })
+      .catch(error => { if (error.status !== 404) throw error; });
+    return true;
+  }
+
+  reportSharedPhoto(id, reason) { return this.rpc('report_shared_recipe_photo', { photo:id, report_reason:reason }); }
+  restoreSharedPhoto(id) { return this.rpc('restore_shared_recipe_photo', { photo:id }); }
+
+  myFeedback() { return this.rpc('my_kondate_feedback', {}); }
+  unreadFeedback() { return this.rpc('unread_kondate_feedback', {}); }
+  ownerFeedback(kind = '', status = '', page = 0, query = '') {
+    return this.rpc('owner_kondate_feedback', { category:kind, progress:status, page, query });
+  }
+  async openFeedback(item) { const [row] = await this.rpc('open_kondate_feedback', { item }); return row ?? null; }
+  updateFeedback(item, status, reply) {
+    return this.rpc('update_kondate_feedback', { item, progress:status, answer:reply });
+  }
+  mergeFeedback(item, destination) { return this.rpc('merge_kondate_feedback', { item, destination }); }
+
+  async sendFeedback(item, { kind,screen,message,attachment }) {
+    const state = await this.rpc('start_kondate_feedback', {
+      item, category:kind, location:screen, message, with_attachment:Boolean(attachment),
+    });
+    if (state === 'limit') return false;
+    if (state === 'withdrawn') throw new Error('この意見は取り消し済みです。');
+    if (state !== 'draft') return true;
+    let uploadError;
+    try {
+      await this.request(feedbackBucket + '/' + encodeURIComponent(item) + '.jpg', { method:'POST', binary:attachment });
+    } catch (error) { uploadError = error; }
+    if (!await this.rpc('finish_kondate_feedback', { item })) {
+      throw uploadError ?? new Error('添付の送信を完了できませんでした。');
+    }
+    return true;
+  }
+
+  downloadFeedback(path) { return this.request(feedbackDownload + encodeURIComponent(path), { blob:true }); }
+
+  async withdrawFeedback(item) {
+    const path = await this.rpc('withdraw_kondate_feedback', { item });
+    if (path) await this.request(feedbackBucket + '/' + encodeURIComponent(path), { method:'DELETE' })
+      .catch(error => { if (error.status !== 404) throw error; });
+  }
+
+  async deleteAccount(email, successor) {
+    await this.rpc('prepare_kondate_account_deletion',{confirmed_email:email,transfer_to:successor || null});
+    while (true) {
+      const files = await this.rpc('kondate_account_deletion_files',{});
+      if (!files.length) break;
+      const buckets = new Map();
+      for (const file of files) {
+        const names = buckets.get(file.bucket) ?? [];
+        names.push(file.object_name);
+        buckets.set(file.bucket,names);
+      }
+      for (const [bucket,prefixes] of buckets) {
+        await this.request('/storage/v1/object/'+encodeURIComponent(bucket),{method:'DELETE',value:{prefixes}});
+      }
+      const remaining = await this.rpc('kondate_account_deletion_files',{});
+      if (remaining.length === files.length && remaining.every((row,i)=>row.bucket === files[i].bucket &&
+        row.object_name === files[i].object_name)) throw new Error('添付ファイルの削除を再試行してください。');
+    }
+    await this.rpc('finish_kondate_account_deletion',{});
+    this.clearSession();
+  }
 
   async save(state, current = this.home) {
     const revision = await this.rpc('save_household', { expected_revision: current.revision, next_state: state });

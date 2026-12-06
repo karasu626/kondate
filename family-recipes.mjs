@@ -106,7 +106,7 @@ export function familyRecipeViews({ e, icon, field, input, select, title, catalo
     ${marked('steps.'+index,field('手順 '+(index+1),`<textarea name="step" rows="2" maxlength="500" required>${e(step)}</textarea>`))}
     <button class="icon-button" type="button" data-action="private-drop-step" data-id="${index}" aria-label="手順${index+1}を削除" ${count===1?'disabled':''}>${icon('x')}</button></div>`;
   return {
-    collection(publicRecipes, rows, filter, sheet, cloud, myView, favorites, heartButton) {
+    collection(publicRecipes, rows, filter, sheet, cloud, myView, favorites, heartButton, thumbnail = () => '', retirement = false) {
       const saved = rows.filter(row => row.status==='saved').map(row => ({...row.body,id:row.id,custom:true}));
       const inMyRecipes = filter==='mine';
       const entries = inMyRecipes ? myRecipes(publicRecipes,saved,favorites,myView) :
@@ -119,11 +119,12 @@ export function familyRecipeViews({ e, icon, field, input, select, title, catalo
       ${pending.length ? `<ul class="surface plain private-pending">${pending.map(row => `<li><a class="list-row" href="#menu/import-${row.id}"><span>${
         row.status==='review' ? e(row.body?.name || '読み取ったレシピ')+' <small>内容を確認</small>' :
           row.status==='failed' ? '読み取れなかったレシピ' : 'レシピを読み取り中'}</span>${icon('chevron-right')}</a></li>`).join('')}</ul>` : ''}
+      ${retirement ? '<p class="keep-note" role="status">このレシピは入れ替えました。</p>' : ''}
       ${inMyRecipes ? `<div class="segments my-recipes-switch" role="group" aria-label="マイレシピの表示">${Object.entries({
         all:'すべて', favorite:'お気に入り', family:'わが家',
       }).map(([id,label]) => `<button type="button" data-action="my-recipes-view" data-id="${id}" aria-pressed="${myView===id}">${label}</button>`).join('')}</div>` : ''}
       ${entries.length ? `<ul class="surface plain">${entries.map(item => `<li class="recipe-collection-row">
-        <a class="list-row" href="#menu/${item.id}/recipes"><span>${e(item.name)} ${item.custom?badge:''} ${item.predictedFields?.length?predictedBadge:''}</span>${icon('chevron-right')}</a>
+        <a class="list-row" href="#menu/${item.id}/recipes">${item.custom ? '' : thumbnail(item)}<span>${e(item.name)} ${item.custom?badge:''} ${item.predictedFields?.length?predictedBadge:''}</span>${icon('chevron-right')}</a>
         ${heartButton(item,favorites.has(item.id))}</li>`).join('')}</ul>` : inMyRecipes ?
       `<div class="surface my-recipes-empty"><p>${myView==='family'?'家族が追加したレシピがここに入ります。':'ハートを押すとここに入ります。'}</p>
         <button class="quiet" type="button" data-action="private-open">＋レシピを追加</button></div>` :

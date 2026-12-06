@@ -55,7 +55,39 @@ export function cookingAmount(key, grams, measures) {
   } else {
     const unit = countUnits.find(unit=>table?.[unit]);
     const count = unit ? grams/table[unit] : 0;
-    label = count>=.125 ? countText(Math.max(.25,count),fractions)+unit : spoonAmount(grams,table)?.label;
+    const halves = count >= 1 || key === 'garlic' || key === 'ginger';
+    const minimum = halves ? .5 : .25;
+    label = count >= .125 ? countText(halves ? Math.max(minimum,Math.round(count*2)/2) : Math.max(minimum,count), halves ? halfUnits : fractions) + unit :
+      spoonAmount(grams,table)?.label;
   }
   return label ? {label,weight:precise} : {label:precise,weight:''};
+}
+
+const measuredLiquid = /((?:かつお)?だし|(?:冷)?水)\s*(?:(大さじ|小さじ|カップ)\s*(\d+(?:と\d+\/\d+|\/\d+|[.]\d+)?)|(\d+(?:[.]\d+)?)\s*(ml|cc|カップ|l)(?![a-z]))/gi;
+
+function toMl(prefix,portion,quantity,unit) {
+  if (!prefix) return Number(quantity) * ({l:1000,カップ:200}[unit.toLowerCase()] ?? 1);
+  const [whole,fraction] = portion.includes('と') ? portion.split('と') :
+    portion.includes('/') ? ['0',portion] : [portion,'0/1'];
+  const [numerator,denominator] = fraction.split('/').map(Number);
+  return (Number(whole) + numerator / denominator) * {大さじ:15,小さじ:5,カップ:200}[prefix];
+}
+
+export function methodLiquids(steps, scale = 1) {
+  const totals = new Map();
+  const text = steps.join(' ').normalize('NFKC');
+  for (const [,type,...amount] of text.matchAll(measuredLiquid)) {
+    const key = type.endsWith('水') ? 'water' : 'dashi';
+    totals.set(key,(totals.get(key) ?? 0) + toMl(...amount));
+  }
+  if (!totals.has('water') && /水を(?:加え|入れ|注|張)|水から(?:ゆで|茹で)|たっぷりの湯/.test(text)) {
+    totals.set('water',null);
+  }
+  return [...totals].map(([key,ml])=>[key,ml == null ? '適量' : Math.round(ml*scale)+'ml']);
+}
+
+export function scaledMethodLiquids(step,scale) {
+  if (scale===1) return step;
+  return step.replace(measuredLiquid,(_match,label,prefix,portion,quantity,unit)=>
+    label+Math.round(toMl(prefix,portion,quantity,unit)*scale)+'ml');
 }

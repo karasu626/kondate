@@ -1,3 +1,5 @@
+import { consentControl, legalLinks } from './legal.mjs';
+
 export const inviteJoinError = {
   invalid_code: '招待コードを確認してください。期限切れ、または使用済みの可能性があります。',
   already_member: 'すでに家族に参加しています。別の家族に参加するには、今の家族から抜けてください。',
@@ -21,7 +23,7 @@ export function buildInviteLink(href, code) {
   return link.href;
 }
 
-export function accountViews({ title, field, input, icon, escape: e }) {
+export function accountViews({ title, field, input, select, icon, escape: e }) {
   const email = autocomplete => field('メールアドレス',
     input('email', '', `type="email" required placeholder="入力" inputmode="email" autocapitalize="off" autocomplete="${autocomplete}" maxlength="254"`));
   const password = (label, name, autocomplete, hint = '入力') => field(label,
@@ -36,9 +38,9 @@ export function accountViews({ title, field, input, icon, escape: e }) {
   return {
     login: pending => title('ログイン') + (pending ? '<p class="keep-note muted">ログインすると招待された家族に参加します。</p>' : '') +
       form('login', email('username') + password('パスワード', 'password', 'current-password') + submit('ログイン')) +
-      `<div class="surface screen-section">${link('signup','新規登録')}${link('forgot','パスワードを忘れた')}</div>`,
+      `<div class="surface screen-section">${link('signup','新規登録')}${link('forgot','パスワードを忘れた')}</div>` + legalLinks(),
     signup: () => back('login') + title('新規登録') +
-      form('signup', email('email') + newPasswords() + submit('アカウントを作る')),
+      form('signup', email('email') + newPasswords() + legalLinks(true) + consentControl() + submit('アカウントを作る')),
     forgot: () => back('login') + title('パスワードを忘れた') +
       form('forgot', email('email') + submit('再設定メールを送る')) +
       '<p class="muted keep-note">メールが届かない場合は、家族の管理者に連絡してください。</p>',
@@ -75,7 +77,23 @@ export function accountViews({ title, field, input, icon, escape: e }) {
         <button class="quiet" data-action="issue-invite">新しい招待コードを発行する</button></div></div>`
         : '<p class="keep-note muted">招待コードは48時間有効で、1人が参加できます。</p><button class="primary" data-action="issue-invite">招待コードを発行する</button>'),
     account: emailValue => `<a class="back" href="#settings">${icon('chevron-left')}設定</a>` + title('アカウント') +
-      `<div class="surface"><p class="list-row"><span>メールアドレス</span><span>${e(emailValue || '')}</span></p></div>`,
+      `<div class="surface"><p class="list-row"><span>メールアドレス</span><span>${e(emailValue || '')}</span></p>
+      ${link('settings/account/delete','アカウントを削除')}</div>`,
+    deletion: (details, step) => `<a class="back" href="#settings/account">${icon('chevron-left')}アカウント</a>` +
+      title('アカウントを削除') + (!details ? '<p class="empty">読み込み中…</p>' : details.role === 'owner' ?
+      '<p class="surface keep-note">オーナーは退会できません。</p>' : step === 1 ?
+      `<section class="surface delete-account-section"><p><strong>元に戻せません。</strong> ログイン情報、共有したレシピ写真、ご意見の添付画像を削除します。</p>
+        <p>${details.members.length > 1 ? 'ほかのメンバーの家族データは残ります。' :
+          details.members.length ? 'メンバーがあなた1人なので、家族のデータと写真も削除します。' : 'あなたのアカウントを削除します。'}</p>
+        <button type="button" class="primary" data-action="account-delete-next">確認へ進む</button></section>` :
+      `<form class="surface settings-form" data-form="delete-account">
+        <p class="keep-note">アカウントのメールアドレスを入力して確定してください。</p>
+        ${details.members.length > 1 && details.members.some(member => member.is_self && member.is_owner) ?
+          field('家族の管理を引き継ぐ人',select('successor',{'':'選んでください',...Object.fromEntries(details.members
+            .filter(member=>!member.is_self).map(member=>[member.user_id,member.email||'メンバー']))},'')) : ''}
+        ${email('email')}
+        <div class="actions"><button class="primary delete-account-button">アカウントを削除する</button>
+        <button class="quiet" type="button" data-action="account-delete-back">前の確認へ戻る</button></div></form>`),
     changePassword: () => back('settings') + title('パスワードを変更') +
       form('change-password',
         password('今のパスワード', 'current', 'current-password') +

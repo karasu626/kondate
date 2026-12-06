@@ -73,6 +73,30 @@ export class Favorites {
     this.store(this.saved.filter(row => row[0] !== id));
   }
 
+  retireRecipes(ids) {
+    const entries = this.entries;
+    const retired = ids.filter(id=>entries.has(id));
+    if (!retired.length) return false;
+    const key = this.key + '.retired';
+    const notice = this.read(key) ?? {seen:[],pending:false};
+    const seen = new Set(notice.seen);
+    const pending = notice.pending || retired.some(id=>!seen.has(id));
+    for (const id of retired) {
+      this.toggle(id);
+      seen.add(id);
+    }
+    this.storage.setItem(key,JSON.stringify({seen:[...seen],pending}));
+    return true;
+  }
+
+  takeRetirementNotice() {
+    const key = this.key + '.retired';
+    const notice = this.read(key);
+    if (!notice?.pending) return false;
+    this.storage.setItem(key,JSON.stringify({...notice,pending:false}));
+    return true;
+  }
+
   belongsTo(key) { return key === this.key || key?.startsWith(this.pendingPrefix); }
 
   close() { this.active = false; }

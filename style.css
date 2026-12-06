@@ -404,8 +404,55 @@ details[open] > .detail-toggle .icon { transform: rotate(90deg); }
   background: var(--pale); color: var(--accent); padding: 0 var(--s2); display: inline-flex; gap: var(--s1); align-items: center; }
 .restriction-summary-group .icon { width: 16px; height: 16px; }
 .allergy-mark-note, .dislike-no-results { font-size: 13px; margin-bottom: var(--s3); }
-.mandatory-mark { font-size: 11px; margin-left: var(--s1); align-self: start; color: var(--muted); }
+.allergy-choice-name { font-weight: inherit; min-width: 0; }
+.mandatory-mark { flex: 0 0 auto; white-space: nowrap; font-size: 11px; margin-left: var(--s1); align-self: center; color: var(--muted); }
 .dislike-fields .field:first-of-type { margin: 0 0 var(--s3); }
 .restriction-summary-group button { flex: 0 0 auto; max-width: 100%; }
 .restriction-summary-group button span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .restriction-summary-group button .icon { flex: 0 0 auto; }
+
+.share-opt-in { gap: var(--s2); }
+.share-guidance { margin: var(--s1) var(--s3) 0; font-size: 13px; }
+.shared-gallery { display: grid; grid-auto-flow: column; grid-auto-columns: min(88%, 350px); gap: var(--s2);
+  overflow-x: auto; scroll-snap-type: x mandatory; margin: var(--s2) 0 0; }
+.shared-gallery > li { scroll-snap-align: start; overflow: hidden; min-width: 0; }
+.shared-image { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.shared-gallery .shared-image[hidden] { display: block !important; visibility: hidden; }
+.shared-photo-actions { display: flex; flex-wrap: wrap; gap: 0 var(--s2); padding: 0 var(--s2); }
+.shared-thumbnail { flex: 0 0 44px; width: 44px; height: 44px; object-fit: cover; border-radius: var(--round); }
+.shared-review { display: grid; gap: var(--s3); padding-top: var(--s3); }
+.shared-review > li { overflow: hidden; }
+.shared-review :is(h2,p) { padding: var(--s2) var(--s3); }
+
+.feedback-form .field, [data-form="feedback-update"] .field { align-items: start; }
+.feedback-form .field:has(textarea), [data-form="feedback-update"] .field:has(textarea) { grid-template-columns: minmax(0,1fr); }
+:is(.feedback-form,[data-form="feedback-update"]) textarea { padding: var(--s2); width: 100%; border: 1px solid var(--line); border-radius: var(--round); resize: vertical; }
+.feedback-guidance { font-size: 13px; padding: var(--s2) var(--s3); }
+.feedback-preview { padding: var(--s2) var(--s3); }
+.feedback-attachment { display: block; width: 100%; max-height: 280px; object-fit: contain; margin: var(--s2) 0; }
+.feedback-list { display: grid; gap: var(--s3); }
+.feedback-entry { padding: var(--s3); }
+.feedback-meta { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); }
+.feedback-status { flex-shrink: 0; color: var(--accent); background: var(--pale); border-radius: var(--round); padding: 0 var(--s2); }
+.feedback-message, .feedback-reply p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.feedback-message { margin: var(--s2) 0; }
+.feedback-reply { border-top: 1px solid var(--line); padding-top: var(--s2); margin-top: var(--s2); }
+.feedback-reply strong, .feedback-entry-meta { font-size: 13px; }
+.feedback-inbox-row > span { overflow: hidden; flex: 1; }
+.feedback-inbox-row strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feedback-tools { display: flex; justify-content: space-between; gap: var(--s2); padding-inline: var(--s3); }
+#app:has([data-form="feedback-send"]) > .page-head h1 { text-wrap: balance; }
+
+.legal-document { padding: var(--s3); overflow-wrap: anywhere; }
+.legal-document :is(p,h2,ul,ol) { margin: 0 0 var(--s3); }
+.legal-document h2 { font-size: 17px; }
+.legal-document :is(ul,ol) { padding-inline-start: var(--s4); }
+.legal-document li + li { margin-top: var(--s2); }
+.legal-document a,.legal-links a { color: var(--accent); }
+.legal-links { display: flex; flex-wrap: wrap; gap: 0 var(--s3); padding-inline: var(--s3); font-size: 13px; }
+.legal-links a { display: inline-flex; align-items: center; min-height: 44px; }
+.consent-choice { gap: var(--s2); }
+
+.delete-account-section { padding: var(--s3); }
+.delete-account-section p { margin-bottom: var(--s3); }
+.delete-account-button { background: #b42329; color: #fff; }

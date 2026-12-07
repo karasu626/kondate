@@ -50,13 +50,14 @@ function receiptWorkerStatus(lastSeen, checkedAt) {
   return {level:'normal',text:`動いています（${Math.floor(age/60_000)}分前）`};
 }
 
-export function usageView(stats, failed) {
-  if (failed) return '<p class="surface usage-state" role="status">使用状況を読み込めませんでした。</p>';
-  if (!stats) return '<p class="surface usage-state" role="status">読み込み中…</p>';
+export function usageView(stats, failed, invitePanel = '') {
+  if (failed) return invitePanel + '<p class="surface usage-state" role="status">使用状況を読み込めませんでした。</p>';
+  if (!stats) return invitePanel + '<p class="surface usage-state" role="status">読み込み中…</p>';
   const {accounts,database,storage,receipts} = stats;
   const finished = receipts.last_finished_at ? displayDateTime(receipts.last_finished_at) : '記録なし';
   const worker = receiptWorkerStatus(receipts.worker_last_seen_at,stats.checked_at);
   return `<p class="surface usage-state usage-worker" role="status" data-level="${worker.level}">レシート読み取り：<strong>${worker.text}</strong></p>
+  ${invitePanel}
   <section class="screen-section usage-capacity"><h2>容量</h2><div class="surface">
     ${usageMeter('データベース',database,'usage-database')}${usageMeter('ファイル保存',storage,'usage-storage')}
     <details><summary class="list-row"><span>ファイルの内訳</span><img class="icon" alt="" aria-hidden="true" src="./icons/chevron-right.svg"></summary><dl>${bucketRows(storage.buckets) || '<div class="list-row">ファイルなし</div>'}</dl></details>

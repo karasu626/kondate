@@ -6,6 +6,12 @@ export const inviteJoinError = {
   rate_limited: 'コードを試せる回数に達しました。1時間ほど待ってからお試しください。',
 };
 
+export const signupInviteError = '招待コードが必要です。招待した人に新しいコードをもらってください';
+export const normalizeSignupInvite = value => {
+  const code = String(value ?? '').trim().toUpperCase();
+  return /^(?:[A-HJ-NP-Z2-9]{8}|[A-HJ-NP-Z2-9]{12})$/.test(code) ? code : '';
+};
+
 const tokyoDateTime = new Intl.DateTimeFormat('ja-JP', {
   timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: 'h23',
 });
@@ -23,6 +29,9 @@ export function buildInviteLink(href, code) {
   return link.href;
 }
 
+export const recoveryWaitSeconds = (deadline,now = Date.now()) =>
+  Number.isFinite(deadline) ? Math.max(0,Math.ceil((deadline-now)/1000)) : 0;
+
 export function accountViews({ title, field, input, select, icon, escape: e }) {
   const email = autocomplete => field('メールアドレス',
     input('email', '', `type="email" required placeholder="入力" inputmode="email" autocapitalize="off" autocomplete="${autocomplete}" maxlength="254"`));
@@ -39,11 +48,14 @@ export function accountViews({ title, field, input, select, icon, escape: e }) {
     login: pending => title('ログイン') + (pending ? '<p class="keep-note muted">ログインすると招待された家族に参加します。</p>' : '') +
       form('login', email('username') + password('パスワード', 'password', 'current-password') + submit('ログイン')) +
       `<div class="surface screen-section">${link('signup','新規登録')}${link('forgot','パスワードを忘れた')}</div>` + legalLinks(),
-    signup: () => back('login') + title('新規登録') +
-      form('signup', email('email') + newPasswords() + legalLinks(true) + consentControl() + submit('アカウントを作る')),
-    forgot: () => back('login') + title('パスワードを忘れた') +
-      form('forgot', email('email') + submit('再設定メールを送る')) +
-      '<p class="muted keep-note">メールが届かない場合は、家族の管理者に連絡してください。</p>',
+    signup: code => back('login') + title('新規登録') +
+      form('signup', field('招待コード', input('invite', normalizeSignupInvite(code),
+        'aria-required="true" maxlength="12" autocapitalize="characters" autocomplete="off" spellcheck="false"')) +
+        email('email') + newPasswords() + legalLinks(true) + consentControl() + submit('アカウントを作る')),
+    forgot: remaining => back('login') + title('パスワードを忘れた') +
+      form('forgot', email('email') + `<div class="actions"><button class="primary" data-recovery-send
+        aria-describedby="recovery-help" ${remaining ? 'disabled' : ''}>${remaining ? `あと${remaining}秒` : '再設定メールを送る'}</button></div>`) +
+      '<p class="muted keep-note" id="recovery-help">メールが届かないときは、時間をおいてからもう一度お試しください。</p>',
     reset: account => title('パスワードを再設定') +
       `<p class="muted keep-note">${e(account)}</p>` + form('reset', newPasswords() + submit('保存する')),
     chooser: () => title('家族をはじめる') +

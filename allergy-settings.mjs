@@ -1,9 +1,12 @@
 import { rawFoods, extraRawFoods } from './raw-foods.mjs';
-import { allergyMatches, normalized, tokens } from './model.mjs';
+import { allergyMatches, membersForMenu, normalized, tokens } from './model.mjs';
 
 export const requiredAllergens = ['卵','乳','小麦','えび','かに','そば','落花生','くるみ','カシューナッツ'];
 export const recommendedAllergens = ['アーモンド','あわび','いか','いくら','オレンジ','キウイフルーツ','牛肉',
   'ごま','さけ','さば','大豆','鶏肉','バナナ','ピスタチオ','豚肉','マカダミアナッツ','もも','やまいも','りんご','ゼラチン'];
+
+export const unconfirmedMenuAllergies = people =>
+  membersForMenu(people).filter(person=>person.allergiesConfirmed !== true);
 
 export function unmatchedAllergies(allergies, catalog) {
   return allergies.filter(word => allergyMatches([], [{allergies:[word]}], catalog).uncertain.length);

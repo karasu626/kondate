@@ -336,3 +336,8 @@ export function adultReference(person) {
   return { kcal: row.kcal[sex][activity] ?? null, protein: row.protein, fiber: row.fiber[sex],
     iron: row.iron[sex], folate: 240 };
 }
+
+export function delayedReceipt(jobs, workerDelayed, now = Date.now()) {
+  return jobs.find(job => ['queued','running'].includes(job.status) &&
+    (workerDelayed || now - Date.parse(job.created_at) > 5*60_000));
+}

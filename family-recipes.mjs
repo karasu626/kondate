@@ -40,6 +40,22 @@ export function matchingIngredients(query, catalog) {
   }).filter(match => match.rank < 3).sort((a,b) => a.rank - b.rank).slice(0,5);
 }
 
+export function omittedAllergenIngredients(ingredients, steps, catalog) {
+  const listed = new Set(ingredients.map(row=>ingredientKey(row.name,catalog)));
+  const names = new Map();
+  for (const [key,[,name,,aliases]] of Object.entries(catalog)) {
+    for (const term of [name,...aliases].map(normalized)) {
+      if (term && !names.has(term)) names.set(term,key);
+    }
+  }
+  if (!names.size) return [];
+  const escaped = word => word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const terms = [...names.keys()].sort((a,b)=>b.length-a.length).map(escaped);
+  const expression = new RegExp(terms.join('|'),'g');
+  const keys = new Set(steps.flatMap(step=>[...normalized(step).matchAll(expression)].map(hit=>names.get(hit[0]))));
+  return [...keys].filter(key=>!listed.has(key) && catalog[key][2]?.length).map(key=>catalog[key][1]);
+}
+
 export function gramsFor(key, amount, measures) {
   const text = String(amount).replace(/[½¼¾⅓⅔]/g, mark => ({'½':'1/2','¼':'1/4','¾':'3/4','⅓':'1/3','⅔':'2/3'})[mark])
     .normalize('NFKC').toLowerCase().replaceAll('⁄','/').replace(/\s+/g,'');

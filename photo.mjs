@@ -3,8 +3,9 @@ const allowed = /^(image\/(jpeg|png|webp|heic|heif))$/i;
 export async function resizeMealPhoto(file, mode = false) {
   const scan = mode === true;
   const shared = mode === 'shared';
-  const limit = shared ? 400_000 : scan ? 1_600_000 : 170_000;
-  const sizes = scan ? [2200,1800,1400] : shared ? [1280,1024,768,512] : [1200,960,768];
+  const receipt = mode === 'receipt';
+  const limit = shared ? 400_000 : scan || receipt ? 1_600_000 : 170_000;
+  const sizes = receipt ? [2000] : scan ? [2200,1800,1400] : shared ? [1280,1024,768,512] : [1200,960,768];
   if (!file?.size || file.size > 24_000_000 || (file.type && !allowed.test(file.type))) {
     throw new Error('24MB以下のJPEG・PNG・WebP・HEIC画像を選んでください。');
   }
@@ -34,6 +35,13 @@ export async function resizeMealPhoto(file, mode = false) {
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+export function mealShareChoice(enabled = false) {
+  return `<label class="list-row share-opt-in">
+    <span>この写真をみんなのレシピ写真にする</span>
+    <input type="checkbox" name="share-meal" aria-describedby="meal-share-guidance" ${enabled ? 'checked' : ''}></label>
+    <p id="meal-share-guidance" class="muted share-guidance" ${enabled ? '' : 'hidden'}>ログインしている全員に見えます。顔・人・家の中が写っていない料理の写真を選んでください。</p>`;
 }
 
 export function mealSearchLinks(name) {

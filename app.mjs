@@ -4,23 +4,42 @@ import { feedbackCsv, feedbackViews } from './feedback.mjs';
 import { usageView } from './usage.mjs';
 import { cookingAmount, methodLiquids, scaledMethodLiquids } from './recipe-amounts.mjs';
 import { requiredAllergens, allergyCategories, allergyChoiceLabel, dislikeChoices, unmatchedAllergies,
-  restrictionsFromForm, restrictionsSummary, recipeAllergens, isDislikeChoice } from './allergy-settings.mjs';
+  restrictionsFromForm, restrictionsSummary, recipeAllergens, isDislikeChoice, unconfirmedMenuAllergies } from './allergy-settings.mjs';
 import { Favorites, preferFavoriteRecipes } from './favorites.mjs';
 import { familyBadge, familyRecipeDetail, familyRecipesForMenu, familyRecipeViews, editorBody, matchingIngredients, predictedBadge, recipePredictionValue,
-  remainingRecipePredictions, removeRecipePredictionRow } from './family-recipes.mjs';
-import { accountViews, inviteJoinError, buildInviteLink, displayDateTime, reconcilePeople, profileLinkCandidates, linkProfile } from './account.mjs';
-import { resizeMealPhoto, mealSearchLinks, sharedPhotoViews } from './photo.mjs';
+  remainingRecipePredictions, removeRecipePredictionRow, omittedAllergenIngredients } from './family-recipes.mjs';
+import { accountViews, inviteJoinError, buildInviteLink, displayDateTime, reconcilePeople, profileLinkCandidates, linkProfile, recoveryWaitSeconds, normalizeSignupInvite, signupInviteError } from './account.mjs';
+import { resizeMealPhoto, mealShareChoice, mealSearchLinks, sharedPhotoViews } from './photo.mjs';
 import { places, storageRule, remainingDays, estimateExpiry, freezeStock, printedWeight, receiptIngredientKey } from './shelf.mjs';
-import { Local, Supabase } from './storage.mjs';
+import { Local, Supabase, loadReceiptDrafts, saveReceiptDrafts } from './storage.mjs';
 import { foodCategories, expenseCategories, manualCandidates, createManualItem, editedManualItem,
   addExpense, saveManualBatch, stockGroups } from './manual.mjs';
 import { GOALS, NUTRIENTS, PANTRY_STAPLES, allergyMatches, ingredientKey, recommendations, recipeAllergyWarnings, recipeDislikeMatcher,
-  registerReceipt, monthSummary, adultReference, membersForMenu, normalized, tokens, suggestedFoodTax, knownReceiptItem, validJan } from './model.mjs';
+  registerReceipt, monthSummary, adultReference, membersForMenu, normalized, tokens, suggestedFoodTax, knownReceiptItem, validJan, delayedReceipt } from './model.mjs';
 
 const app = document.querySelector('#app');
 const nav = document.querySelector('#nav');
 const notice = document.querySelector('#notice');
 const repository = config.mode === 'supabase' ? new Supabase(config) : new Local();
+const recoveryCooldownKey = 'kondate.recovery-cooldown.v1';
+let recoveryDeadline = 0;
+
+function recoveryWait() {
+  try {
+    const saved = Number(localStorage.getItem(recoveryCooldownKey));
+    if (Number.isFinite(saved)) recoveryDeadline = Math.max(recoveryDeadline,saved);
+  } catch { /* The in-memory cooldown still applies. */ }
+  return recoveryWaitSeconds(recoveryDeadline);
+}
+
+function updateRecoveryButton() {
+  const button = app.querySelector('[data-recovery-send]');
+  if (!button) return;
+  const remaining = recoveryWait();
+  button.disabled = remaining > 0;
+  const label = remaining ? `あと${remaining}秒` : '再設定メールを送る';
+  if (button.textContent.trim() !== label) button.textContent = label;
+}
 const e = value => String(value ?? '').replace(/[&<>"']/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const decimal = value => value.toLocaleString('ja-JP', { maximumFractionDigits: 1 });
@@ -31,6 +50,7 @@ const activityChoices = { low: '少なめ', medium: 'ふつう', high: '多め' 
 const formats = { 'image/png': true, 'image/jpeg': true, 'image/webp': true, 'image/heic': true, 'image/heif': true };
 const maxImage = 12 * 1024 * 1024;
 let catalog, master, recipes, shelf, assetSources, categoryMap, home, draft, profileId, stockId, jobs = [];
+let receiptWorkerDelayed = false;
 let storageTab = 'cold';
 let captureOpen = false;
 let manualQuery = '';
@@ -97,6 +117,7 @@ let photoObserver;
 let myFeedback = null;
 let ownerFeedback = null;
 let usageStats = null;
+let newHouseholdInvite = null;
 let usageFailed = false;
 let usageRequest = 0;
 let feedbackDetail;
@@ -199,8 +220,17 @@ async function save(state) {
 async function loadHome(snapshot, roster) {
   const next = cloud ? await repository.openWithPeople(reconcilePeople, snapshot, roster) : await repository.open();
   const actor = repository.session?.user?.id;
-  if (home?.id !== next?.id || (favoriteState && favoriteState.actor !== actor)) clearSharedData();
+  const changed = !home || !next || home.id !== next.id || (favoriteState && favoriteState.actor !== actor);
+  if (changed) clearSharedData();
   home = next;
+  if (home && changed) {
+    for (const item of loadReceiptDrafts(localStorage,home.id ?? 'local',actor ?? 'local')) pausedDrafts.set(item.id,item);
+  }
+  if (home) {
+    const before = pausedDrafts.size;
+    for (const receipt of home.state.receipts) pausedDrafts.delete(receipt.id);
+    if (pausedDrafts.size !== before) flushReceiptDrafts();
+  }
   if (cloud && home && actor && !favoriteState) {
     favoriteState = new Favorites(repository,localStorage,actor,home.id);
   }
@@ -223,8 +253,8 @@ function authScreen() {
       ${consentControl()}<div class="actions"><button class="primary">同意して続ける</button></div>
       <button class="list-row" type="button" data-action="logout">ログアウト</button></form>`;
   if (!repository.session) {
-    if (path() === 'signup') return accountUi.signup();
-    if (path() === 'forgot') return accountUi.forgot();
+    if (path() === 'signup') return accountUi.signup(pendingInvite);
+    if (path() === 'forgot') return accountUi.forgot(recoveryWait());
     return accountUi.login(pendingInvite);
   }
   if (cloud && location.hash === '#settings/account/delete') return accountUi.deletion(accountDeleteDetails,accountDeleteStep);
@@ -250,14 +280,14 @@ async function consumeAuthLink() {
   if (!cloud) return false;
   const params = new URLSearchParams(location.hash.slice(1));
   if (location.hash.startsWith('#join=')) {
-    const code = params.get('join').trim().toUpperCase();
-    history.replaceState(null, '', '#join');
-    if (!validInvite.test(code)) {
+    const code = normalizeSignupInvite(params.get('join'));
+    history.replaceState(null, '', code.length === 12 && !repository.session ? '#signup' : '#join');
+    if (!code) {
       rememberInvite('');
       alertUser(inviteJoinError.invalid_code, true);
       return false;
     }
-    rememberInvite(code);
+    rememberInvite(code.length === 12 && repository.session ? '' : code);
     return true;
   }
   if (!params.has('access_token') && !params.has('error_code')) return false;
@@ -299,6 +329,7 @@ async function completeSignIn() {
     return;
   }
   await loadHome();
+  if (pendingInvite.length === 12) rememberInvite('');
   if (pendingInvite) {
     const result = await attemptJoin(pendingInvite);
     if (result !== 'joined') {
@@ -323,6 +354,7 @@ function clearSharedData() {
   issuedInvite = null;
   selectedMember = null;
   pausedDrafts.clear();
+  receiptWorkerDelayed = false;
   cooked.clear();
   for (const url of sharedImages.values()) URL.revokeObjectURL(url);
   sharedImages.clear();
@@ -393,13 +425,14 @@ async function changeMealPhoto(editor, deleting = false) {
   render();
 }
 
-function copyInvite(text) {
+function copyInvite(text, selector = '#share-link') {
   return work(async () => {
     try {
       await navigator.clipboard.writeText(text);
       alertUser('コピーしました。');
     } catch {
-      const link = document.querySelector('#share-link');
+      const link = document.querySelector(selector);
+      if (!link) throw new Error('リンクをコピーできませんでした。');
       link.focus();
       link.select();
       alertUser('選択したリンクをコピーしてください。');
@@ -507,10 +540,7 @@ function cookedActions(recipe) {
       <input type="file" id="meal-gallery" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" hidden>
       <button type="button" class="list-row" data-action="take-meal">${icon('camera')}<span>写真を撮る</span>${icon('chevron-right')}</button>
       <button type="button" class="list-row" data-action="pick-meal">${icon('plus')}<span>写真を選ぶ</span>${icon('chevron-right')}</button>
-      ${editor.photoOnly ? '' : `<label class="list-row share-opt-in">
-        <span>この写真をみんなのレシピ写真にする</span>
-        <input type="checkbox" name="share-meal" ${editor.share ? 'checked' : ''}></label>
-        <p class="muted share-guidance">顔・人・家の中が写っていない、料理だけの写真にしてください。</p>`}
+      ${editor.photoOnly ? '' : mealShareChoice(editor.share)}
       <div class="actions"><button class="primary" ${editor.photoOnly && !editor.file ? 'disabled' : ''}>保存する</button>
       ${editor.photoOnly && record?.photo_path ? `<button type="button" class="quiet" data-action="confirm-photo-delete">写真を削除する</button>` : ''}
       ${editor.deleting ? `<p>この写真を削除しますか？</p><button type="button" class="quiet" data-action="delete-photo">削除する</button>` : ''}</div>
@@ -664,6 +694,7 @@ async function refreshRole() {
 
 function clearUsage() {
   usageRequest++;
+  newHouseholdInvite = null;
   usageStats = null;
   usageFailed = false;
 }
@@ -1209,10 +1240,14 @@ function menuScreen() {
     return privateViews().scanning(familyLoaded || !cloud);
   }
   const result = menuChoices(!route);
+  const unconfirmed = unconfirmedMenuAllergies(getState().people);
   const favorites = favoriteRecipes();
   const [first, ...others] = preferFavoriteRecipes(result.recipes.filter(recipe => recipe.missing.length === 0),favorites);
   const near = result.hasStock ? preferFavoriteRecipes(result.recipes.filter(recipe => recipe.missing.length === 1),favorites) : [];
   return `<header class="page-head private-head"><h1>献立</h1><a class="quiet" href="#menu/recipes">レシピ集</a></header>
+    ${unconfirmed.length ? `<ul class="surface plain menu-allergy-review">${unconfirmed.map(person=>
+      `<li class="list-row"><span>${e(person.name)}さんのアレルギーが<span class="allergy-confirm-word">未確認です</span></span>
+      <a class="quiet" href="#${allergyRoute}/${encodeURIComponent(person.id)}">確認する</a></li>`).join('')}</ul>` : ''}
     ${result.excludedAllergies ? `<a class="list-row surface allergy-menu" href="#${allergyRoute}">${icon('shield')}
       <span>アレルギーのため${result.excludedAllergies}品を外しています</span>${icon('chevron-right')}</a>` : ''}
     <section class="screen-section fridge-menu" aria-labelledby="ready-heading">
@@ -1328,7 +1363,7 @@ function settingsScreen() {
     return feedbackItem() ? feedbackUi.detail(feedbackDetail,feedbackMatches,feedbackQuery) :
       feedbackUi.inbox(ownerFeedback,feedbackFilter,feedbackPage);
   }
-  if (cloud && selection() === 'usage' && role === 'owner') return `<a class="back" href="#settings">${icon('chevron-left')}設定</a>` + title('使用状況') + usageView(usageStats,usageFailed);
+  if (cloud && selection() === 'usage' && role === 'owner') return `<a class="back" href="#settings">${icon('chevron-left')}設定</a>` + title('使用状況') + usageView(usageStats,usageFailed,newHouseholdInvitePanel());
   if (selection() === 'family') return familyScreen();
   if (selection() === 'allergies') return allergiesScreen();
   if (selection() === 'staples') return staplesScreen();
@@ -1362,6 +1397,19 @@ function settingsScreen() {
     <div class="surface"><a class="list-row" href="#settings/password"><span>パスワードを変更</span>${icon('chevron-right')}</a></div></section>` : '') +
     `<section class="screen-section surface">${Object.entries(legalNames).map(([page,label])=>
       `<a class="list-row" href="#${page}"><span>${label}</span>${icon('chevron-right')}</a>`).join('')}</section>`;
+}
+
+function newHouseholdInvitePanel() {
+  return `<section class="screen-section"><h2>新しい家族の招待</h2>
+    <div class="surface invite-card">
+    ${newHouseholdInvite ? `<p>招待コード</p>
+      <p class="reading invite-code">${e(newHouseholdInvite.code)}</p>
+      <p class="muted">${e(displayDateTime(newHouseholdInvite.expires_at))}まで・1回限り</p>
+      <label class="invite-link"><span>招待リンク</span><textarea id="new-household-share-link" readonly rows="2">${e(inviteLink(newHouseholdInvite.code))}</textarea></label>
+      <div class="actions"><button type="button" class="quiet" data-action="copy-new-household-invite">リンクをコピー</button></div>` :
+      '<p class="muted">登録すると新しい家族ができます。招待コードは7日間・1回限りです。</p>'}
+    <button type="button" class="primary" data-action="issue-new-household-invite">招待コードを作る</button>
+    </div></section>`;
 }
 
 function staplesScreen() {
@@ -1546,6 +1594,29 @@ async function confirmUnmatchedAllergies(words) {
   return decision;
 }
 
+function confirmMissingRecipeIngredients(names) {
+  if (!names.length) return true;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'sheet allergy-confirm';
+  dialog.setAttribute('aria-labelledby','recipe-ingredient-check-title');
+  dialog.innerHTML = `<div class="sheet-head"><h2 id="recipe-ingredient-check-title">材料を確認</h2></div>
+    <ul class="plain">${names.map(name=>`<li>材料に入っていませんが${e(name)}を使いますか？</li>`).join('')}</ul>
+    <div class="actions"><button class="primary" type="button" data-choice="edit" autofocus>材料欄を直す</button>
+    <button class="quiet" type="button" data-choice="save">使わないので保存する</button></div>`;
+  dialog.addEventListener('click',event=>{
+    const button = event.target.closest('[data-choice]');
+    if (button) dialog.close(button.dataset.choice);
+  });
+  document.body.append(dialog);
+  const decision = new Promise(resolve=>dialog.addEventListener('close',()=>{
+    const save = dialog.returnValue === 'save';
+    dialog.remove();
+    resolve(save);
+  },{once:true}));
+  dialog.showModal();
+  return decision;
+}
+
 function profileForm(person) {
   const required = person.accountId ? '' : ' required';
   return `<form class="surface settings-form" data-form="profile"><h2>${person.id ? '家族の設定' : '家族を追加'}</h2>
@@ -1689,7 +1760,7 @@ function receiptScreen() {
   if (draft) return draftScreen() + entry;
   const pending = queuedJobs();
   const processing = scanInProgress || pending.some(job => job.status === 'queued' || job.status === 'running');
-  return title('レシート') + `<div id="scan-status">${scanStatus(processing)}</div>
+  return title('レシート') + `<div id="scan-status">${scanStatus(processing, pending)}</div>
     <section class="surface">
     <button class="list-row" data-action="take-photo" ${scanInProgress ? 'disabled' : ''}>${icon('camera')}<span>レシートを撮る</span>${icon('chevron-right')}</button>
     <a class="list-row" href="#stock/add">${icon('plus')}<span>手で入れる</span>${icon('chevron-right')}</a>
@@ -1697,20 +1768,23 @@ function receiptScreen() {
     <div id="job-list">${jobsMarkup(pending)}</div>` + entry;
 }
 
-function scanStatus(processing) {
+function scanStatus(processing, pending) {
+  const delayed = delayedReceipt(pending, receiptWorkerDelayed);
   return processing ? `<section class="surface scan-status" role="status">
     ${previewUrl ? `<img class="preview" alt="撮ったレシート" src="${e(previewUrl)}">` : icon('clock')}
-    <div><h2>読み取り中（1分ほど）</h2><p class="muted">読み取りが終わるまで、ほかの画面を使えます。</p></div></section>` : '';
+    <div>${delayed ? `<h2>受付済み・読み取りが遅れています</h2>
+      <button class="quiet" type="button" data-action="edit-waiting-receipt" data-id="${e(delayed.id)}">手で入力する</button>` :
+      '<h2>読み取り中（1分ほど）</h2><p class="muted">読み取りが終わるまで、ほかの画面を使えます。</p>'}</div></section>` : '';
 }
 
 function jobsMarkup(pending) {
   const paused = [...pausedDrafts.values()].filter(item => !pending.some(job => job.id === item.id));
   if (!pending.length && !paused.length) return '';
   return `<section class="screen-section"><h2>撮ったレシート</h2><ul class="surface plain">${pending.map(job =>
-    `<li>${['ready','failed'].includes(job.status) ? `<button class="list-row" data-action="open-job" data-id="${e(job.id)}">
-      <span>${job.status === 'ready' ? '内容を確認' : '読み取れなかったレシートを手入力'}
+    `<li>${(pausedDrafts.has(job.id) || ['ready','failed'].includes(job.status)) ? `<button class="list-row" data-action="open-job" data-id="${e(job.id)}">
+      <span>${pausedDrafts.has(job.id) ? '入力途中のレシート' : job.status === 'ready' ? '内容を確認' : '読み取れなかったレシートを手入力'}
       <small class="block muted">${e(displayDateTime(job.created_at))}</small></span>${icon('chevron-right')}</button>` :
-      `<div class="list-row"><span>${e(displayDateTime(job.created_at))}</span><small>${e(states[job.status])}</small></div>`}</li>`).join('')}
+      `<div class="list-row"><span>${e(displayDateTime(job.created_at))}</span><small>${delayedReceipt([job],receiptWorkerDelayed) ? '受付済み' : e(states[job.status])}</small></div>`}</li>`).join('')}
     ${paused.map(item => `<li><button class="list-row" data-action="open-job" data-id="${e(item.id)}">
       <span>${e(item.store || '入力途中のレシート')}<small class="block muted">内容を確認</small></span>${icon('chevron-right')}</button></li>`).join('')}
     </ul></section>`;
@@ -1973,11 +2047,21 @@ function newItem(item = {}, store = '') {
   return next;
 }
 
+function flushReceiptDrafts() {
+  if (!home) return;
+  saveReceiptDrafts(localStorage,home.id ?? 'local',actorId() ?? 'local',pausedDrafts);
+}
+
+function rememberReceiptDraft() {
+  if (!draft || !home) return;
+  pausedDrafts.set(draft.id,draft);
+  flushReceiptDrafts();
+}
+
 function openDraft(id = crypto.randomUUID(), base = {}) {
   activeLine = -1;
   if (pausedDrafts.has(id)) {
     draft = pausedDrafts.get(id);
-    pausedDrafts.delete(id);
   } else {
     draft = { id, store: '', date: base.items ? '' : today(), total: null, price_basis: 'unknown',
       ...base, foodAdjustment: null };
@@ -1998,7 +2082,7 @@ function patchJobs() {
     const pending = queuedJobs();
     list.innerHTML = jobsMarkup(pending);
     const processing = scanInProgress || pending.some(job => job.status === 'queued' || job.status === 'running');
-    document.querySelector('#scan-status').innerHTML = scanStatus(processing);
+    document.querySelector('#scan-status').innerHTML = scanStatus(processing, pending);
   }
 }
 
@@ -2013,9 +2097,10 @@ async function refreshJobs() {
   loadingList = true;
   const epoch = jobEpoch;
   try {
-    const updated = await repository.jobs();
+    const [updated,delayed] = await Promise.all([repository.jobs(),repository.receiptWorkerDelayed().catch(() => false)]);
     if (epoch !== jobEpoch) return;
     jobs = updated;
+    receiptWorkerDelayed = delayed;
     if (previewId && jobs.some(job => job.id === previewId && ['ready','failed'].includes(job.status))) releasePreview();
     patchJobs();
   } finally {
@@ -2210,11 +2295,27 @@ app.addEventListener('click', event => {
       draft.items[index] = { ...frozen, expiryEdited: false };
       renderLine(index);
     },
-    'cancel-receipt': () => { pausedDrafts.set(draft.id, draft); draft = null; render(); },
+    'cancel-receipt': () => { rememberReceiptDraft(); draft = null; render(); },
     requeue: () => work(async () => { await repository.finishEnqueue(); render(); await refreshJobs(); }),
+    'edit-waiting-receipt': () => {
+      const job = queuedJobs().find(job=>job.id===id);
+      if (job) openDraft(id,job.draft ?? {});
+    },
     'open-job': () => {
       const job = jobs.find(item => item.id === id);
       if (job || pausedDrafts.has(id)) openDraft(id, job?.draft ?? {});
+    },
+    'issue-new-household-invite': () => work(async () => {
+      if (role !== 'owner') return;
+      const epoch = jobEpoch;
+      const issued = await repository.issueNewHouseholdInvite();
+      if (epoch !== jobEpoch || role !== 'owner' || path() !== 'settings' || selection() !== 'usage') return;
+      newHouseholdInvite = issued;
+      render();
+      app.querySelector('.invite-code')?.scrollIntoView({block:'nearest'});
+    }),
+    'copy-new-household-invite': () => {
+      if (newHouseholdInvite && role === 'owner') return copyInvite(inviteLink(newHouseholdInvite.code),'#new-household-share-link');
     },
     'issue-invite': () => work(async () => { issuedInvite = await repository.issueInvite(); render(); }),
     'copy-invite': () => copyInvite(inviteLink(issuedInvite.code)),
@@ -2238,7 +2339,7 @@ app.addEventListener('click', event => {
       if (removedSelf) { await loadHome(); go('household'); render(); }
       else { members = await repository.members(); render(); }
     }),
-    'open-meal': () => { mealEditor = { recipe: Number(id), photoOnly: false, share:true }; render(); },
+    'open-meal': () => { mealEditor = { recipe: Number(id), photoOnly: false, share:false }; render(); },
     'account-delete-next': () => { accountDeleteStep = 2; render(); },
     'account-delete-back': () => { accountDeleteStep = 1; render(); },
     'feedback-pick': () => app.querySelector('#feedback-attachment').click(),
@@ -2300,6 +2401,7 @@ app.addEventListener('click', event => {
     }),
   };
   actions[action]?.();
+  if (['add-line','remove-line','toggle-category','freeze-line'].includes(action)) rememberReceiptDraft();
 });
 
 nav.querySelector('[href="#receipt"]').addEventListener('click', event => {
@@ -2333,7 +2435,9 @@ camera.addEventListener('change', async () => {
       jobs = [{ id: scan.id, status: 'ready', created_at: new Date().toISOString(), draft: scan.draft }, ...jobs];
       releasePreview();
     } else {
-      previewId = await repository.enqueue(file);
+      const upload = await resizeMealPhoto(file, 'receipt');
+      if (epoch !== jobEpoch) return;
+      previewId = await repository.enqueue(upload);
       if (epoch === jobEpoch) await refreshJobs();
     }
   } catch (error) {
@@ -2395,6 +2499,7 @@ app.addEventListener('input', event => {
     }
   }
   updateAllocation();
+  rememberReceiptDraft();
 });
 
 app.addEventListener('change', event => {
@@ -2411,7 +2516,10 @@ app.addEventListener('change', event => {
       updateFeedbackPreview();
     });
   }
-  if (chosen.name === 'share-meal' && mealEditor) mealEditor.share = chosen.checked;
+  if (chosen.name === 'share-meal' && mealEditor) {
+    mealEditor.share = chosen.checked;
+    app.querySelector('#meal-share-guidance').hidden = !chosen.checked;
+  }
   updateEditedPrediction(chosen);
   if (['recipe-camera','recipe-file','recipe-meal-file'].includes(chosen.id)) {
     const file = chosen.files?.[0];
@@ -2463,13 +2571,14 @@ app.addEventListener('change', event => {
   const stockForm = target.closest('form:is([data-form="stock"], [data-form="manual-item"])');
   if (stockForm && ['storage','name','key','boughtOn'].includes(name)) updateStockEstimate(stockForm, name);
   if (!target.closest('form[data-form="receipt"]') || !draft) return;
-  if (name === 'price_basis') { draft.price_basis = value; render(); return; }
+  if (name === 'price_basis') { draft.price_basis = value; rememberReceiptDraft(); render(); return; }
   if (name === 'date') {
     for (const [index, item] of draft.items.entries()) {
       setDraftExpiry(item);
       const input = fieldsWith('expiry', app.querySelector('[data-item="' + index + '"]'));
       if (input) input.value = item.expiry;
     }
+    rememberReceiptDraft();
     return;
   }
   const row = target.closest('[data-item]');
@@ -2533,6 +2642,7 @@ app.addEventListener('change', event => {
   }
   syncChoices(row);
   updateAllocation();
+  rememberReceiptDraft();
 });
 
 function requireValidReceipt(form) {
@@ -2572,6 +2682,8 @@ app.addEventListener('submit', event => {
       if (!body.name || body.ingredients.some(row => !row.name || !row.amount) || body.steps.some(step => !step)) {
         throw new Error('料理名・材料・量・作り方を確認してください。');
       }
+      const omitted = omittedAllergenIngredients(body.ingredients,body.steps,catalog);
+      if (!await confirmMissingRecipeIngredients(omitted) || !form.isConnected || editor !== familyEditor) return;
       const replacement = editor.upload ? await repository.uploadPhoto(editor.upload.file) : null;
       const previous = editor.row?.photo_path ?? null;
       const photo = replacement ?? (editor.removePhoto ? null : previous);
@@ -2611,7 +2723,15 @@ app.addEventListener('submit', event => {
     } else if (action === 'signup') {
       if (!fields.has('legal-consent')) throw new Error('内容を確認して同意してください。');
       if (value('password') !== value('confirm')) throw new Error('確認用のパスワードが一致しません。');
-      const signedIn = await repository.signup(value('email'), value('password'));
+      const inviteCode = normalizeSignupInvite(value('invite'));
+      if (!inviteCode) throw new Error(signupInviteError);
+      let signedIn;
+      try { signedIn = await repository.signup(value('email'),value('password'),inviteCode); }
+      catch (error) {
+        if (error.code === 'unexpected_failure' || error.code === '42501') throw new Error(signupInviteError);
+        throw error;
+      }
+      rememberInvite('');
       if (signedIn) {
         await repository.acceptLegal(legalVersion);
         await completeSignIn();
@@ -2620,12 +2740,16 @@ app.addEventListener('submit', event => {
         alertUser('ログイン画面からお試しください。ログインできない場合は家族の管理者に連絡してください。');
       }
     } else if (action === 'forgot') {
+      if (recoveryWait()) return;
+      recoveryDeadline = Date.now()+60_000;
+      try { localStorage.setItem(recoveryCooldownKey,String(recoveryDeadline)); } catch { /* Keep the in-memory deadline. */ }
+      updateRecoveryButton();
       try { await repository.recover(value('email'), publishedHome); }
       catch (error) {
         if (error.status === 429) throw new Error('時間をおいてから、もう一度お試しください。');
         if (!error.status || error.status >= 500) throw new Error('再設定に接続できませんでした。時間をおいてお試しください。');
       }
-      alertUser('手続き可能なアカウントには再設定メールが送られます。届かない場合は家族の管理者に連絡してください。');
+      alertUser('手続き可能なアカウントには再設定メールが送られます。届かないときは時間をおいてからお試しください。');
       return;
     } else if (action === 'reset') {
       if (value('password') !== value('confirm')) throw new Error('確認用のパスワードが一致しません。');
@@ -2823,6 +2947,7 @@ app.addEventListener('submit', event => {
       const { foodAdjustmentEdited, foodAdjustmentProposed, ...receipt } = draft;
       await save(registerReceipt(getState(), { ...receipt, items, foodAdjustment }));
       pausedDrafts.delete(draft.id);
+      flushReceiptDrafts();
       draft = null;
       go('stock');
       alertUser('冷蔵庫と家計簿に保存しました。');
@@ -2846,7 +2971,10 @@ addEventListener('hashchange', async () => {
   if (familyEditor?.route !== selection() || path() !== 'menu') closeFamilyEditor();
   stockId = null;
   manualEditId = null;
-  if (path() !== 'receipt') captureOpen = false;
+  if (path() !== 'receipt') {
+    captureOpen = false;
+    draft = null;
+  }
   if (path() !== 'budget' || selection() !== 'add') expenseId = null;
   profileId = null;
   selectedMember = null;
@@ -2899,6 +3027,7 @@ try {
   refreshShared().catch(() => {});
   refreshSharedPhotos().catch(() => {});
   loadSettingsRoute().catch(() => {});
+  setInterval(updateRecoveryButton,1000);
   setInterval(() => refreshShared().catch(() => {}), 12_000);
   setInterval(() => refreshSharedPhotos().catch(() => {}), 3000);
   setInterval(() => refreshRole().catch(() => {}), 5000);

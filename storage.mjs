@@ -9,6 +9,25 @@ const feedbackBucket = '/storage/v1/object/kondate-feedback-attachments';
 const feedbackDownload = '/storage/v1/object/authenticated/kondate-feedback-attachments/';
 const photoDownload = '/storage/v1/object/authenticated/kondate-meal-photos/';
 
+const draftKey = (household,actor) => `kondate.receipt-drafts.v1.${household}.${actor}`;
+
+export function loadReceiptDrafts(storage, household, actor) {
+  try {
+    const saved = JSON.parse(storage.getItem(draftKey(household,actor)) || '[]');
+    if (Array.isArray(saved)) return saved.filter(item=>item && typeof item.id === 'string' && Array.isArray(item.items));
+  } catch { /* Restoring the last in-memory draft is still possible if storage is unavailable. */ }
+  return [];
+}
+
+export function saveReceiptDrafts(storage, household, actor, drafts) {
+  try {
+    const key = draftKey(household,actor);
+    if (drafts.size) storage.setItem(key,JSON.stringify([...drafts.values()]));
+    else storage.removeItem(key);
+    return true;
+  } catch { return false; }
+}
+
 export class Local {
   mode = 'local';
   home = { name: 'おうち', state: emptyState() };
@@ -55,7 +74,7 @@ export class Supabase {
         '保存先と通信できませんでした。');
       const errorBody = await response.json().catch(() => ({}));
       error.status = response.status;
-      error.code = errorBody.code ?? errorBody.error_code;
+      error.code = errorBody.error_code ?? errorBody.code;
       throw error;
     }
     if (blob) return response.blob();
@@ -115,9 +134,9 @@ export class Supabase {
 
   acceptLegal(version) { return this.rpc('accept_kondate_legal',{document_version:version}); }
 
-  async signup(email, password) {
+  async signup(email, password, inviteCode) {
     const session = await this.request('/auth/v1/signup',
-      { method: 'POST', value: { email, password }, authenticated: false });
+      { method: 'POST', value: { email, password, data:{kondate_invite_code:inviteCode} }, authenticated: false });
     if (!session?.access_token) return false;
     this.storeSession(session);
     return true;
@@ -214,6 +233,7 @@ export class Supabase {
 
   join(code) { return this.rpc('join_household', { invite_code: code }); }
   issueInvite() { return this.rpc('issue_household_invite', {}); }
+  issueNewHouseholdInvite() { return this.rpc('issue_kondate_new_household_invite', {}); }
   members() { return this.rpc('list_household_members', {}); }
   removeMember(id) { return this.rpc('remove_household_member', { member_id: id }); }
   memberships() { return this.request('/rest/v1/households?select=id'); }
@@ -380,7 +400,17 @@ export class Supabase {
     this.unqueued = null;
   }
 
+  receiptWorkerDelayed() { return this.rpc('kondate_receipt_worker_delayed', {}); }
+
   async jobs() {
-    return this.request('/rest/v1/receipt_jobs?select=id,status,created_at,draft,seconds&order=created_at.desc&limit=75');
+    const pending = [];
+    let before = {};
+    while (true) {
+      const page = await this.rpc('kondate_pending_receipts',before);
+      pending.push(...page);
+      if (page.length < 75) return pending;
+      const last = page.at(-1);
+      before = {before_at:last.created_at,before_id:last.id};
+    }
   }
 }

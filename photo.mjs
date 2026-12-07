@@ -62,18 +62,19 @@ export function sharedPhotoViews({ e, title, icon }) {
             ${row.mine ? `<button type="button" class="quiet" data-action="shared-remove" data-id="${e(row.id)}">みんなの写真から外す</button>` : ''}
           </div></li>`).join('')}</ul></section>`;
     },
-    review(rows, active, page, name, hasNext = rows?.length === 30) {
+    review(rows, active, page, name, hasNext, owner) {
       return `<div class="segments" role="group" aria-label="写真の表示">
         <button type="button" data-action="shared-review-filter" data-id="reported" aria-pressed="${!active}">確認待ち</button>
         <button type="button" data-action="shared-review-filter" data-id="active" aria-pressed="${active}">表示中</button></div>
+        <p class="empty">非表示にした写真は運営者が確認します</p>
         ${rows == null ? '<p class="empty">読み込み中…</p>' : rows.length ? `<ul class="plain shared-review">${rows.map(row=>`
           <li class="surface"><h2>${e(name(row.recipe_id))}</h2>
             ${row.reason ? `<p>${e(photoReportReasons[row.reason] ?? '確認担当が非表示にした写真')}</p>` : ''}
             ${row.state !== 'removed' ? image(row.id, name(row.recipe_id)) : '<p>写真の削除を確認してください。</p>'}
             <div class="shared-photo-actions">
               ${row.state === 'visible' ? `<button type="button" class="quiet" data-action="shared-hide" data-id="${e(row.id)}">非表示にする</button>` :
-                row.state === 'reported' ? `<button type="button" class="quiet" data-action="shared-restore" data-id="${e(row.id)}">戻す</button>` : ''}
-              ${row.state !== 'visible' ? `<button type="button" class="quiet" data-action="shared-delete" data-id="${e(row.id)}">削除</button>` : ''}
+                row.state === 'reported' && (row.can_restore ?? owner) ? `<button type="button" class="quiet" data-action="shared-restore" data-id="${e(row.id)}">戻す</button>` : ''}
+              ${owner && row.state !== 'visible' ? `<button type="button" class="quiet" data-action="shared-delete" data-id="${e(row.id)}">削除</button>` : ''}
             </div>
           </li>`).join('')}</ul>` : '<p class="empty">写真はありません。</p>'}
         ${page || hasNext ? `<div class="shared-photo-actions">

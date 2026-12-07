@@ -1,4 +1,5 @@
-import { allergyMatches, tokens } from './model.mjs';
+import { rawFoods, extraRawFoods } from './raw-foods.mjs';
+import { allergyMatches, normalized, tokens } from './model.mjs';
 
 export const requiredAllergens = ['卵','乳','小麦','えび','かに','そば','落花生','くるみ','カシューナッツ'];
 export const recommendedAllergens = ['アーモンド','あわび','いか','いくら','オレンジ','キウイフルーツ','牛肉',
@@ -65,8 +66,25 @@ export function dislikeChoices(catalog, categoryMap, groups) {
     const terms = foodReadings[id] ? [...aliases, foodReadings[id]] : aliases;
     const existing = byLabel.get(label);
     if (existing) existing.aliases.push(...terms);
-    else byLabel.set(label, { label, aliases:[...terms], category:categoryMap.ingredients[id] ?? 'other' });
+    else {
+      const category = categoryMap.ingredients[id] ?? 'other';
+      byLabel.set(label,{label,aliases:[...terms],category});
+      const raw = rawFoods[id];
+      if (raw) {
+        const base = raw === true ? label : raw;
+        byLabel.set(base+'（生）',{label:base+'（生）',aliases:[label,...terms],category});
+      }
+      for (const extra of extraRawFoods[id] ?? []) {
+        byLabel.set(extra.label,{...extra,category});
+        byLabel.set(extra.label+'（生）',{label:extra.label+'（生）',aliases:[extra.label,...extra.aliases],category});
+      }
+    }
   }
   return Object.entries(groups).map(([key, title]) =>
     [title, [...byLabel.values()].filter(item => item.category === key)]);
+}
+
+
+export function isDislikeChoice(registered, label) {
+  return normalized(registered) === normalized(label);
 }

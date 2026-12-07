@@ -1,3 +1,5 @@
+import { rawFoods } from './raw-foods.mjs';
+
 export const GOALS = { weight: 'ダイエット', pcos: '妊活', strength: '筋力アップ',
   balanced: '健康維持', budget: '節約' };
 export const NUTRIENTS = { kcal: ['エネルギー', 'kcal'], protein: ['たんぱく質', 'g'],
@@ -58,23 +60,71 @@ export function allergyMatches(recipes, people, catalog, knownCatalog = catalog)
   }), uncertain: [] };
 }
 
+const rawSuffix = /\(なま\)$|\(生\)$/;
+
+function foodNames(label,aliases) {
+  return [label,...aliases].map(normalized);
+}
+
+export function familyIngredientRaw(name,steps,catalogEntry) {
+  const label = catalogEntry?.[1] || name;
+  const names = foodNames(label,[name,...(catalogEntry?.[3] ?? [])]).filter(Boolean);
+  const heat = /加熱|炒め|焼[きくい]|煮[るてた詰込]|蒸[すし]|揚げ|ゆで|茹で|れんじ|おーぶん|火を通|温め/;
+  const rawHolding = /加熱せず|加熱しない|火を通さず|そのまま|刺身|生のまま|生卵/;
+  const serve = /冷や|さらだ|飲[むん]|注[ぐい]|のせ|載せ|添え|散ら|あえ|和え|挟[むん]|盛[るり]/;
+  const sentences = steps.flatMap(step=>String(step).split(/[。！？]/)).filter(Boolean).map(normalized);
+  const lastHeat = sentences.findLastIndex(step=>heat.test(step.replace(rawHolding,'')));
+  if (/けちゃっぷ|とまと缶|とまと水煮|ゆでだこ|たこ水煮/.test(normalized(label))) return false;
+  const uses = sentences.flatMap((step,index)=>{
+    const alias = names.find(word=>step.includes(word));
+    return alias ? [{step,index,after:step.slice(step.indexOf(alias)+alias.length).split('、')[0]}] : [];
+  });
+  if (uses.some(({after})=>heat.test(after.replace(rawHolding,'')))) return false;
+  if (uses.some(({step,index})=>index>lastHeat && (rawHolding.test(step)||serve.test(step)))) return true;
+  return /とまとじゅーす/.test(normalized(label)) && sentences.length>0 && lastHeat<0;
+}
+
 export function recipeDislikeMatcher(people, catalog) {
   const preferences = people.map(person => ({
     name: person.name?.trim() || '家族',
-    terms: (person.dislikes ?? []).map(normalized).filter(Boolean),
+    terms: (person.dislikes ?? []).map(normalized).filter(Boolean).map(word=>({
+      word:word.replace(rawSuffix,''), raw:rawSuffix.test(word),
+    })).filter(term=>term.word),
   })).filter(person => person.terms.length);
   if (!preferences.length) return () => [];
   const cached = new Map();
-  return recipe => [...new Set(recipe.ingredients.map(({key}) => key))].flatMap(key => {
-    if (!cached.has(key)) {
+  function match(key, raw) {
+    const cacheKey = key + ':' + raw;
+    if (!cached.has(cacheKey)) {
       const [,label,,aliases] = catalog[key] ?? [];
-      const names = label ? [label,...aliases].map(normalized) : [];
-      const people = preferences.filter(person => person.terms.some(term =>
-        names.some(name => name.includes(term)))).map(person => person.name);
-      cached.set(key,people.length ? [{ key,label,people }] : []);
+      const names = label ? foodNames(label,aliases) : [];
+      const processed = /けちゃっぷ|とまと缶|とまと水煮|ゆでだこ|たこ水煮/.test(normalized(label));
+      const rawNames = processed ? [] : names;
+      const people = [];
+      const rawPeople = [];
+      const rawLabels = [];
+      for (const person of preferences) {
+        if (person.terms.some(term=>!term.raw && names.some(name=>name.includes(term.word)))) people.push(person.name);
+        else if (raw && person.terms.some(term=>term.raw && rawNames.some(name=>name.includes(term.word)))) {
+          rawPeople.push(person.name);
+          rawLabels.push(...person.terms.filter(term=>term.raw && rawNames.some(name=>name.includes(term.word))));
+        }
+      }
+      const rawLabel = rawPeople.length && (rawLabels.every(term=>term.word === 'とまと') ||
+        rawNames.some(name=>name.includes('とまとじゅーす'))) ? 'トマト' : typeof rawFoods[key] === 'string' ? rawFoods[key] : label;
+      cached.set(cacheKey,people.length || rawPeople.length ? [{
+        key,label,people:[...people,...rawPeople],...(rawPeople.length ? {rawPeople,rawLabel} : {}),
+      }] : []);
     }
-    return cached.get(key);
-  });
+    return cached.get(cacheKey);
+  }
+  return recipe => {
+    const keys = new Map();
+    for (const ingredient of recipe.ingredients) {
+      keys.set(ingredient.key,keys.get(ingredient.key) || ingredient.raw === true);
+    }
+    return [...keys].flatMap(([key,raw])=>match(key,raw));
+  };
 }
 
 export function recipeAllergyWarnings(recipe, people, catalog, knownCatalog = catalog) {
@@ -150,6 +200,7 @@ export function recommendations(recipes, state, catalog, master, today, options 
 
     const scale = (people.length || recipe.servings) / recipe.servings;
     const required = new Map();
+    const unheated = new Set(recipe.ingredients.filter(item=>item.raw === true).map(item=>item.key));
     for (const { key, grams } of recipe.ingredients) {
       required.set(key, grams == null || required.get(key) === null ? null : (required.get(key) ?? 0) + grams * scale);
     }
@@ -160,7 +211,7 @@ export function recommendations(recipes, state, catalog, master, today, options 
       const unfrozen = availableAmount(stores.filter(item => item.storage !== 'frozen'), grams);
       const expiry = stores.reduce((earliest, item) =>
         item.expiry && (!earliest || item.expiry < earliest) ? item.expiry : earliest, '');
-      return { key, grams, assumed, present: stores.length > 0, enough: assumed || available.enough,
+      return { key, grams, ...(unheated.has(key) ? {raw:true} : {}), assumed, present: stores.length > 0, enough: assumed || available.enough,
         unknownAmount: !assumed && available.unknownAmount,
         thaw: !assumed && available.enough && !unfrozen.enough, expiry,
         soon: !assumed && available.enough && Boolean(expiry && expiry <= by) };

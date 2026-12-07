@@ -4,7 +4,7 @@ import { feedbackCsv, feedbackViews } from './feedback.mjs';
 import { usageView } from './usage.mjs';
 import { cookingAmount, methodLiquids, scaledMethodLiquids } from './recipe-amounts.mjs';
 import { requiredAllergens, allergyCategories, allergyChoiceLabel, dislikeChoices, unmatchedAllergies,
-  restrictionsFromForm, restrictionsSummary, recipeAllergens } from './allergy-settings.mjs';
+  restrictionsFromForm, restrictionsSummary, recipeAllergens, isDislikeChoice } from './allergy-settings.mjs';
 import { Favorites, preferFavoriteRecipes } from './favorites.mjs';
 import { familyBadge, familyRecipeDetail, familyRecipesForMenu, familyRecipeViews, editorBody, matchingIngredients, predictedBadge, recipePredictionValue,
   remainingRecipePredictions, removeRecipePredictionRow } from './family-recipes.mjs';
@@ -668,19 +668,23 @@ function clearUsage() {
   usageFailed = false;
 }
 
-async function loadUsage() {
-  clearUsage();
+async function loadUsage(background = false) {
+  if (background) usageRequest++;
+  else clearUsage();
   const request = usageRequest;
   const active = () => request === usageRequest && path() === 'settings' && selection() === 'usage';
-  const updated = await repository.role().catch(() => null);
-  if (!active()) return;
-  role = updated;
-  render();
+  if (!background) {
+    const updated = await repository.role().catch(() => null);
+    if (!active()) return;
+    role = updated;
+    render();
+  }
   if (role !== 'owner') return;
   try {
     const stats = await repository.usageStats();
     if (!active() || role !== 'owner') return;
     usageStats = stats;
+    usageFailed = false;
   } catch (error) {
     if (!active()) return;
     if (error.status === 401 || error.status === 403) {
@@ -688,7 +692,13 @@ async function loadUsage() {
       clearUsage();
     } else usageFailed = true;
   }
+  const details = background && app.querySelector('.usage-capacity details');
+  const expanded = details?.open;
+  const focused = details && details.contains(document.activeElement);
   render();
+  const refreshed = app.querySelector('.usage-capacity details');
+  if (expanded && refreshed) refreshed.open = true;
+  if (focused) refreshed?.querySelector('summary').focus({preventScroll:true});
 }
 
 async function refreshPhotoReview() {
@@ -1084,14 +1094,21 @@ function toggleFavorite(id) {
 
 function dislikeChip(matches = []) {
   if (!matches.length) return '';
-  const title = matches.length === 1 ? '苦手：' + matches[0].label : '苦手 ' + matches.length;
+  const single = matches[0];
+  const rawOnly = single.rawPeople?.length === single.people.length;
+  const title = matches.length === 1 ? '苦手：' + (rawOnly ? single.rawLabel+'（生）' : single.label) : '苦手 ' + matches.length;
   const names = [...new Set(matches.flatMap(match=>match.people))].join('、');
   return `<span class="recipe-dislike"><strong>${e(title)}</strong> <span>${e(names)}</span></span>`;
 }
 
-function dislikeIngredient(matches, key) {
+function dislikeIngredient(matches, key, raw) {
   const match = matches.find(ingredient=>ingredient.key === key);
-  return match ? `<small class="recipe-dislike">${e(match.people.map(name=>name+'さん').join('、'))}の苦手</small>` : '';
+  if (!match) return '';
+  const names = people=>people.map(name=>name+'さん').join('、');
+  const rawPeople = match.rawPeople ?? [];
+  const any = match.people.filter(name=>!rawPeople.includes(name));
+  const lines = [any.length ? names(any)+'の苦手' : '',raw && rawPeople.length ? names(rawPeople)+'の苦手（生）' : ''].filter(Boolean);
+  return lines.map(line=>`<small class="recipe-dislike">${e(line)}</small>`).join('');
 }
 
 function allergyBanner(warnings) {
@@ -1281,7 +1298,7 @@ function recipeScreen(recipe,warnings) {
     ${cloud ? cookedActions(recipe) : ''}${nutrientSection(recipe)}
     <section class="screen-section"><h2>材料 <small>${servings}人分</small></h2><ul class="surface plain">
     ${recipe.coverage.map(item => `<li class="list-row"><span class="recipe-ingredient-name">${e(named(item.key))}${item.thaw ? ' <small class="muted">解凍が必要</small>' : ''}
-      ${dislikeIngredient(recipe.dislikes,item.key)}</span>
+      ${dislikeIngredient(recipe.dislikes,item.key,item.raw)}</span>
       ${amountLabel(['water','dashi'].includes(item.key) ? {label:Math.round(item.grams)+'ml'} :
         cookingAmount(item.key,item.grams,measures))}</li>`).join('')}
     ${extraLiquids.map(([key,label])=>`<li class="list-row"><span>${key==='water'?'水':'だし'}</span>${amountLabel({label})}</li>`).join('')}</ul>
@@ -1297,7 +1314,7 @@ function privateRecipeScreen(recipe, row, servings) {
     <div class="recipe-meta">${mealFacts(recipe)}</div><div class="surface">${mealArt(recipe)}</div>
     ${nutrientSection(recipe)}
     <section class="screen-section"><h2>材料 <small>${servings}人分</small></h2><ul class="surface plain">
-    ${recipe.ingredients.map(item => `<li class="list-row"><span class="recipe-ingredient-name">${e(item.name)}${dislikeIngredient(recipe.dislikes,item.key)}</span>${privateAmount(item)}</li>`).join('')}</ul>
+    ${recipe.ingredients.map(item => `<li class="list-row"><span class="recipe-ingredient-name">${e(item.name)}${dislikeIngredient(recipe.dislikes,item.key,item.raw)}</span>${privateAmount(item)}</li>`).join('')}</ul>
     <p class="muted">${recipe.allergens.length ? 'アレルゲン　' + e(recipe.allergens.join('、')) + '。' : ''}アレルゲンは材料や原材料表示を確認してください。</p></section>
     <section class="screen-section"><h2>作り方</h2><ol class="surface steps">${recipe.steps.map(step => `<li>${e(step)}</li>`).join('')}</ol></section>
     <div class="screen-section surface"><a class="list-row" href="#menu/edit-${row.id}">レシピを編集${icon('chevron-right')}</a>
@@ -1321,7 +1338,7 @@ function settingsScreen() {
     accountUi.deletion(accountDeleteDetails,accountDeleteStep) : accountUi.account(account?.email);
   if (cloud && selection() === 'photo-review' && isModerator()) return `<a class="back" href="#settings">${icon('chevron-left')}設定</a>`
     + title('みんなの写真の確認') + sharedUi.review(sharedReview && visibleSharedPhotos(sharedReview),
-      sharedReviewActive,sharedReviewPage,sharedName,sharedReview?.length === 30);
+      sharedReviewActive,sharedReviewPage,sharedName,sharedReview?.length === 30,role === 'owner');
   if (cloud && selection() === 'moderators' && role === 'owner') return `<a class="back" href="#settings">${icon('chevron-left')}設定</a>`
     + sharedUi.moderators(moderators);
   if (cloud && selection() === 'password') return accountUi.changePassword();
@@ -1468,9 +1485,9 @@ function allergyFields(person) {
     <p class="muted dislike-no-results" hidden>見つかりませんでした。候補にない場合は下から入力できます。</p>
     ${food.map(([title, items]) => `<section data-dislike-group><h3>${title}</h3><div class="chips">
       ${items.map(({label, aliases}) => `<label data-dislike-terms="${e([label, ...aliases].map(normalized).join(' '))}">
-        <input name="dislike-choice" type="checkbox" value="${e(label)}" ${person.dislikes?.includes(label) ? 'checked' : ''}>
+        <input name="dislike-choice" type="checkbox" value="${e(label)}" ${person.dislikes?.some(word=>isDislikeChoice(word,label)) ? 'checked' : ''}>
         <span>${e(label)}</span></label>`).join('')}</div></section>`).join('')}
-    ${field('一覧にない苦手な食材',input('dislikes',person.dislikes?.filter(word=>!foodNames.has(word)).join('、'),
+    ${field('一覧にない苦手な食材',input('dislikes',person.dislikes?.filter(word=>![...foodNames].some(label=>isDislikeChoice(word,label))).join('、'),
       'maxlength="200" placeholder="複数は「、」で区切る"'))}</fieldset>`;
 }
 
@@ -2248,7 +2265,7 @@ app.addEventListener('click', event => {
     'feedback-export': () => work(downloadFeedbackCsv),
     'shared-report': () => { sharedAction = {id,kind:'report'}; render(); },
     'shared-remove': () => { sharedAction = {id,kind:'remove'}; render(); },
-    'shared-delete': () => { sharedAction = {id,kind:'delete'}; render(); },
+    'shared-delete': () => { if (role !== 'owner') return; sharedAction = {id,kind:'delete'}; render(); },
     'remove-moderator': () => { sharedAction = {id,kind:'remove-moderator'}; render(); },
     'close-shared-dialog': () => { sharedAction = null; render(); },
     'shared-review-filter': () => work(async () => {
@@ -2709,8 +2726,9 @@ app.addEventListener('submit', event => {
         await repository.reportSharedPhoto(id,value('reason'));
         alertUser('写真を報告しました。');
       } else {
-        await repository.removeSharedPhoto(id);
-        alertUser('みんなの写真から外しました。');
+        if (kind === 'delete' && role !== 'owner') return;
+        if (!await repository.removeSharedPhoto(id)) throw new Error('この写真を外せませんでした。');
+        alertUser(kind === 'delete' ? '写真を削除しました。' : 'みんなの写真から外しました。');
       }
       sharedAction = null;
       if (selection() === 'photo-review') await refreshPhotoReview();
@@ -2884,6 +2902,10 @@ try {
   setInterval(() => refreshShared().catch(() => {}), 12_000);
   setInterval(() => refreshSharedPhotos().catch(() => {}), 3000);
   setInterval(() => refreshRole().catch(() => {}), 5000);
+  setInterval(() => {
+    if (cloud && home && role === 'owner' && path() === 'settings' && selection() === 'usage' &&
+        (usageStats || usageFailed) && !document.hidden) loadUsage(true).catch(() => {});
+  }, 60_000);
   setInterval(() => {
     if (cloud && home && !busy && path() === 'menu' && selection().startsWith('import-') && !familyEditor) {
       refreshFamilyRecipes().catch(() => {});

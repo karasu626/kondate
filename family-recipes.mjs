@@ -1,4 +1,4 @@
-import { ingredientKey, normalized, nutrition } from './model.mjs';
+import { familyIngredientRaw, ingredientKey, normalized, nutrition } from './model.mjs';
 import { myRecipes } from './favorites.mjs';
 
 export const recipeCategories = { main: '主菜', side: '副菜', soup: '汁物', staple: 'ご飯・麺・パン' };
@@ -67,7 +67,8 @@ export function familyRecipesForMenu(rows, catalog, master, measures) {
         key = 'family:' + normalized(name);
         extended[key] = [null, name, null, []];
       }
-      return { key, name, amount, grams: gramsFor(key, amount, measures) };
+      return { key, name, amount, grams:gramsFor(key,amount,measures),
+        raw:familyIngredientRaw(name,Array.isArray(body.steps) ? body.steps : [],catalog[key]) };
     });
     return { ...body, id: row.id, custom: true, ingredients, unknownFood, tags: [],
       allergens: [...new Set(ingredients.flatMap(({ key }) => extended[key][2] ?? []))],

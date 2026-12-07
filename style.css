@@ -474,6 +474,11 @@ details[open] > .detail-toggle .icon { transform: rotate(90deg); }
 .usage-capacity details[open] summary .icon { transform: rotate(90deg); }
 .usage-row dd { margin-left: auto; text-align: right; white-space: nowrap; }
 .usage-state { padding: var(--s3); }
+.usage-worker { font-size: 15px; }
+.usage-worker strong { display: inline-block; max-width: 100%; }
+
+.usage-worker[data-level="normal"] strong { color: #187641; }
+.usage-worker[data-level="danger"] strong { color: #ac2931; }
 
 .recipe-dislike {
   display: inline-block; max-width: 100%; margin: var(--s1) 0 0;

@@ -1,6 +1,7 @@
 import { displayDateTime } from './account.mjs';
 
 const number = new Intl.NumberFormat('ja-JP',{maximumFractionDigits:1});
+const time = new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const capacity = new Intl.NumberFormat('ja-JP',{maximumFractionDigits:2});
 const bucketLabels = {
   'receipts-private':'レシートとレシピの読み取り',
@@ -40,12 +41,23 @@ function bucketRows(buckets) {
     (other.length ? row('その他のファイル',formatBytes(other.reduce((total,[,bytes])=>total+bytes,0))) : '');
 }
 
+function receiptWorkerStatus(lastSeen, checkedAt) {
+  const last = Date.parse(lastSeen);
+  const checked = Date.parse(checkedAt);
+  const age = Math.max(0,checked-last);
+  if (!Number.isFinite(age)) return {level:'unknown',text:'動作を確認できません'};
+  if (age > 5*60_000) return {level:'danger',text:`止まっています（最後 ${time.format(last)}）`};
+  return {level:'normal',text:`動いています（${Math.floor(age/60_000)}分前）`};
+}
+
 export function usageView(stats, failed) {
   if (failed) return '<p class="surface usage-state" role="status">使用状況を読み込めませんでした。</p>';
   if (!stats) return '<p class="surface usage-state" role="status">読み込み中…</p>';
   const {accounts,database,storage,receipts} = stats;
   const finished = receipts.last_finished_at ? displayDateTime(receipts.last_finished_at) : '記録なし';
-  return `<section class="screen-section usage-capacity"><h2>容量</h2><div class="surface">
+  const worker = receiptWorkerStatus(receipts.worker_last_seen_at,stats.checked_at);
+  return `<p class="surface usage-state usage-worker" role="status" data-level="${worker.level}">レシート読み取り：<strong>${worker.text}</strong></p>
+  <section class="screen-section usage-capacity"><h2>容量</h2><div class="surface">
     ${usageMeter('データベース',database,'usage-database')}${usageMeter('ファイル保存',storage,'usage-storage')}
     <details><summary class="list-row"><span>ファイルの内訳</span><img class="icon" alt="" aria-hidden="true" src="./icons/chevron-right.svg"></summary><dl>${bucketRows(storage.buckets) || '<div class="list-row">ファイルなし</div>'}</dl></details>
   </div></section>

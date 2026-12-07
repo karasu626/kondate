@@ -2774,11 +2774,14 @@ try {
   if ('serviceWorker' in navigator) {
     const serviceWorker = navigator.serviceWorker;
     let controlled = Boolean(serviceWorker.controller);
+    let pendingReload = false;
     serviceWorker.addEventListener('controllerchange', () => {
       if (!controlled) { controlled = true; return; }
-      if (hasOpenInput()) updateBanner.hidden = false;
-      else location.reload();
+      // 使っている途中で画面を読み直さない。新しい版は、アプリを閉じた（裏に回した）ときに切り替える
+      if (document.hidden && !hasOpenInput()) location.reload();
+      else { updateBanner.hidden = false; pendingReload = true; }
     });
+    addEventListener("visibilitychange", () => { if (pendingReload && document.hidden && !hasOpenInput()) location.reload(); });
     serviceWorker.register(new URL('./sw.js', import.meta.url), { updateViaCache: 'none' })
       .then(registration => {
         const check = () => { if (!document.hidden) registration.update().catch(() => {}); };

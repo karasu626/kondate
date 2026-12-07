@@ -1,6 +1,7 @@
 import { appVersion, legalVersion, legalNames, legalBody, legalLinks, consentControl } from './legal.mjs';
 import config from './config.js';
 import { feedbackCsv, feedbackViews } from './feedback.mjs';
+import { usageView } from './usage.mjs';
 import { cookingAmount, methodLiquids, scaledMethodLiquids } from './recipe-amounts.mjs';
 import { requiredAllergens, allergyCategories, allergyChoiceLabel, dislikeChoices, unmatchedAllergies,
   restrictionsFromForm, restrictionsSummary, recipeAllergens } from './allergy-settings.mjs';
@@ -92,6 +93,9 @@ let sharedRefresh = false;
 let photoObserver;
 let myFeedback = null;
 let ownerFeedback = null;
+let usageStats = null;
+let usageFailed = false;
+let usageRequest = 0;
 let feedbackDetail;
 let feedbackMatches = null;
 let feedbackQuery = '';
@@ -329,6 +333,7 @@ function clearSharedData() {
   moderators = null;
   myFeedback = null;
   clearOwnerFeedback();
+  clearUsage();
   clearFeedbackUpload();
   pendingWithdrawal = null;
   feedbackAttempt = null;
@@ -417,6 +422,10 @@ async function loadSettingsRoute() {
   if (!cloud || !home || path() !== 'settings') return;
   const screen = selection();
   const active = home.id;
+  if (screen === 'usage') {
+    await loadUsage();
+    return;
+  }
   if (screen === 'feedback') {
     await loadFeedbackRoute();
     return;
@@ -634,9 +643,40 @@ async function refreshRole() {
   if (role !== 'owner') {
     moderators = null;
     clearOwnerFeedback();
+    clearUsage();
     pruneFeedbackImages();
   }
-  if (!hasOpenInput() || ['photo-review','moderators','feedback-inbox'].includes(selection())) render();
+  if (selection() === 'usage' && role === 'owner') await loadUsage();
+  else if (!hasOpenInput() || ['photo-review','moderators','feedback-inbox','usage'].includes(selection())) render();
+}
+
+function clearUsage() {
+  usageRequest++;
+  usageStats = null;
+  usageFailed = false;
+}
+
+async function loadUsage() {
+  clearUsage();
+  const request = usageRequest;
+  const active = () => request === usageRequest && path() === 'settings' && selection() === 'usage';
+  const updated = await repository.role().catch(() => null);
+  if (!active()) return;
+  role = updated;
+  render();
+  if (role !== 'owner') return;
+  try {
+    const stats = await repository.usageStats();
+    if (!active() || role !== 'owner') return;
+    usageStats = stats;
+  } catch (error) {
+    if (!active()) return;
+    if (error.status === 401 || error.status === 403) {
+      role = null;
+      clearUsage();
+    } else usageFailed = true;
+  }
+  render();
 }
 
 async function refreshPhotoReview() {
@@ -1208,6 +1248,7 @@ function settingsScreen() {
     return feedbackItem() ? feedbackUi.detail(feedbackDetail,feedbackMatches,feedbackQuery) :
       feedbackUi.inbox(ownerFeedback,feedbackFilter,feedbackPage);
   }
+  if (cloud && selection() === 'usage' && role === 'owner') return `<a class="back" href="#settings">${icon('chevron-left')}設定</a>` + title('使用状況') + usageView(usageStats,usageFailed);
   if (selection() === 'family') return familyScreen();
   if (selection() === 'allergies') return allergiesScreen();
   if (selection() === 'staples') return staplesScreen();
@@ -1232,6 +1273,7 @@ function settingsScreen() {
     ${role==='owner' ? `<a class="list-row" href="#settings/feedback-inbox"><span>届いた意見</span>
       ${feedbackUnread ? `<small class="feedback-status" aria-label="未読${feedbackUnread}件">${feedbackUnread}</small>` : ''}
       ${icon('chevron-right')}</a>` : ''}
+    ${role === 'owner' ? `<a class="list-row" href="#settings/usage"><span>使用状況</span>${icon('chevron-right')}</a>` : ''}
     ${isModerator() ? `<a class="list-row" href="#settings/photo-review"><span>みんなの写真の確認</span>${icon('chevron-right')}</a>` : ''}
     ${role === 'owner' ? `<a class="list-row" href="#settings/moderators"><span>モデレーター</span>${icon('chevron-right')}</a>` : ''}
     <button class="list-row" type="button" data-action="logout">ログアウト</button>` : ''}
@@ -2706,6 +2748,7 @@ app.addEventListener('submit', event => {
 });
 
 addEventListener('hashchange', async () => {
+  clearUsage();
   familySheet = null;
   if (familyEditor?.route !== selection() || path() !== 'menu') closeFamilyEditor();
   stockId = null;

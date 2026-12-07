@@ -456,3 +456,21 @@ details[open] > .detail-toggle .icon { transform: rotate(90deg); }
 .delete-account-section { padding: var(--s3); }
 .delete-account-section p { margin-bottom: var(--s3); }
 .delete-account-button { background: #b42329; color: #fff; }
+
+.usage-meter { padding: var(--s3); --meter-color: var(--accent); }
+.usage-meter[data-level="caution"] { --meter-color: var(--review); }
+.usage-meter[data-level="danger"] { --meter-color: var(--danger); }
+.usage-meter + .usage-meter, .usage-capacity details { border-top: 1px solid var(--line); }
+.usage-summary { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); }
+.usage-summary strong { font-size: 22px; font-weight: 600; }
+.usage-bar { appearance: none; display: block; width: 100%; height: 6px;
+  margin: var(--s2) 0 var(--s1); border: 0; border-radius: 3px; background: var(--line); }
+.usage-bar::-webkit-progress-bar { background: var(--line); border-radius: 3px; }
+.usage-bar::-webkit-progress-value { background: var(--meter-color); border-radius: 3px; }
+.usage-bar::-moz-progress-bar { background: var(--meter-color); border-radius: 3px; }
+.usage-alert { color: #ac2931; font-size: 15px; margin-top: var(--s1); }
+.usage-meter small, .usage-footer { color: #62626a; font-size: 13px; }
+.usage-capacity summary { cursor: pointer; }
+.usage-capacity details[open] summary .icon { transform: rotate(90deg); }
+.usage-row dd { margin-left: auto; text-align: right; white-space: nowrap; }
+.usage-state { padding: var(--s3); }

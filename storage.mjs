@@ -268,6 +268,7 @@ export class Supabase {
 
   sharedRecipePhotos(recipe = null) { return this.rpc('list_shared_recipe_photos', { recipe }); }
   role() { return this.rpc('my_kondate_role', {}); }
+  usageStats() { return this.rpc('kondate_usage_stats', {}); }
   moderators() { return this.rpc('list_kondate_moderators', {}); }
   addModerator(email) { return this.rpc('add_kondate_moderator', { email }); }
   removeModerator(member) { return this.rpc('remove_kondate_moderator', { member }); }

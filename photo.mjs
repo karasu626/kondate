@@ -62,7 +62,7 @@ export function sharedPhotoViews({ e, title, icon }) {
             ${row.mine ? `<button type="button" class="quiet" data-action="shared-remove" data-id="${e(row.id)}">みんなの写真から外す</button>` : ''}
           </div></li>`).join('')}</ul></section>`;
     },
-    review(rows, active, page, name) {
+    review(rows, active, page, name, hasNext = rows?.length === 30) {
       return `<div class="segments" role="group" aria-label="写真の表示">
         <button type="button" data-action="shared-review-filter" data-id="reported" aria-pressed="${!active}">確認待ち</button>
         <button type="button" data-action="shared-review-filter" data-id="active" aria-pressed="${active}">表示中</button></div>
@@ -76,9 +76,9 @@ export function sharedPhotoViews({ e, title, icon }) {
               ${row.state !== 'visible' ? `<button type="button" class="quiet" data-action="shared-delete" data-id="${e(row.id)}">削除</button>` : ''}
             </div>
           </li>`).join('')}</ul>` : '<p class="empty">写真はありません。</p>'}
-        ${page || rows?.length === 30 ? `<div class="shared-photo-actions">
+        ${page || hasNext ? `<div class="shared-photo-actions">
           ${page ? '<button type="button" class="quiet" data-action="shared-review-page" data-id="-1">前へ</button>' : ''}
-          ${rows?.length === 30 ? '<button type="button" class="quiet" data-action="shared-review-page" data-id="1">次へ</button>' : ''}
+          ${hasNext ? '<button type="button" class="quiet" data-action="shared-review-page" data-id="1">次へ</button>' : ''}
         </div>` : ''}`;
     },
     moderators(rows) {

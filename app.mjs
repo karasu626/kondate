@@ -14,7 +14,7 @@ import { places, storageRule, remainingDays, estimateExpiry, freezeStock, printe
 import { Local, Supabase } from './storage.mjs';
 import { foodCategories, expenseCategories, manualCandidates, createManualItem, editedManualItem,
   addExpense, saveManualBatch, stockGroups } from './manual.mjs';
-import { GOALS, NUTRIENTS, PANTRY_STAPLES, allergyMatches, ingredientKey, recommendations,
+import { GOALS, NUTRIENTS, PANTRY_STAPLES, allergyMatches, ingredientKey, recommendations, recipeAllergyWarnings, recipeDislikeMatcher,
   registerReceipt, monthSummary, adultReference, membersForMenu, normalized, tokens, suggestedFoodTax, knownReceiptItem, validJan } from './model.mjs';
 
 const app = document.querySelector('#app');
@@ -63,6 +63,7 @@ let refreshInProgress = false;
 let familyRows = [];
 let familyLoaded = false;
 let familyFilter = 'all';
+let recipeQuery = '';
 let myRecipesView = 'all';
 let retiredRecipeIds = [];
 let showRetirement = false;
@@ -74,8 +75,10 @@ let editing = false;
 const actorId = () => repository.session?.user?.id;
 const updateBanner = document.querySelector('#update-banner');
 const hasOpenInput = () => busy || editing || app.querySelector('dialog[open]') || document.querySelector('dialog[open]');
-app.addEventListener('input', () => { editing = true; });
-app.addEventListener('change', event => { if (event.target.matches('input, select, textarea')) editing = true; });
+app.addEventListener('input', event => { if (event.target.name !== 'recipe-search') editing = true; });
+app.addEventListener('change', event => {
+  if (event.target.name !== 'recipe-search' && event.target.matches('input, select, textarea')) editing = true;
+});
 updateBanner.querySelector('button').addEventListener('click', () => location.reload());
 const cooked = new Map();
 const photoUrls = new Map();
@@ -342,6 +345,7 @@ function clearSharedData() {
   familyRows = [];
   familyLoaded = false;
   familyFilter = 'all';
+  recipeQuery = '';
   myRecipesView = 'all';
   showRetirement = false;
   favoriteState?.close();
@@ -523,7 +527,8 @@ const recipePhoto = id => familyRows.find(row => row.id === id)?.photo_path ?? c
 function applyPhotoUrls() {
   for (const frame of app.querySelectorAll('[data-meal-id]')) {
     const path = recipePhoto(Number(frame.dataset.mealId));
-    const shared = frame.closest('.recipe-detail') && sharedRoute === selection() ? sharedRows[0] : null;
+    const shared = frame.closest('.recipe-detail') && app.querySelector('#shared-recipe-gallery') &&
+      sharedRoute === selection() ? sharedRows[0] : null;
     const url = photoUrls.get(path) ?? sharedImages.get(shared?.id);
     const photo = frame.querySelector('.meal-photo');
     const fallback = frame.querySelector('.hero-art');
@@ -539,6 +544,12 @@ function applyPhotoUrls() {
 }
 
 const sharedName = id => recipes.find(recipe => recipe.id === id)?.name ?? '料理';
+
+function visibleSharedPhotos(rows) {
+  if (!rows.length) return rows;
+  const ids = new Set(allergyMatches(recipes,getState().people,catalog).recipes.map(recipe=>recipe.id));
+  return rows.filter(row=>ids.has(row.recipe_id));
+}
 
 function setSharedImage(image, url) {
   if (url) {
@@ -611,13 +622,14 @@ function pruneSharedImages() {
 async function refreshSharedPhotos() {
   if (!cloud || !home || path() !== 'menu' || sharedRefresh || document.hidden) return;
   const route = selection();
-  const recipe = /^\d+$/.test(route) && recipes.some(item => item.id === Number(route)) ? Number(route) : null;
+  const recipe = app.querySelector('#shared-recipe-gallery') ? Number(route) : null;
   if (route !== 'recipes' && recipe == null) return;
   const epoch = jobEpoch;
   sharedRefresh = true;
   try {
-    const rows = await repository.sharedRecipePhotos(recipe);
+    const response = await repository.sharedRecipePhotos(recipe);
     if (epoch !== jobEpoch || path() !== 'menu' || selection() !== route) return;
+    const rows = visibleSharedPhotos(response);
     if (sharedRoute === route && JSON.stringify(sharedRows) === JSON.stringify(rows)) return;
     sharedRoute = route;
     sharedRows = rows;
@@ -1070,6 +1082,26 @@ function toggleFavorite(id) {
   }
 }
 
+function dislikeChip(matches = []) {
+  if (!matches.length) return '';
+  const title = matches.length === 1 ? '苦手：' + matches[0].label : '苦手 ' + matches.length;
+  const names = [...new Set(matches.flatMap(match=>match.people))].join('、');
+  return `<span class="recipe-dislike"><strong>${e(title)}</strong> <span>${e(names)}</span></span>`;
+}
+
+function dislikeIngredient(matches, key) {
+  const match = matches.find(ingredient=>ingredient.key === key);
+  return match ? `<small class="recipe-dislike">${e(match.people.map(name=>name+'さん').join('、'))}の苦手</small>` : '';
+}
+
+function allergyBanner(warnings) {
+  if (!warnings.length) return '';
+  return `<aside class="recipe-allergy-banner" role="alert">${warnings.map(({name,matches,uncertain})=>
+    (matches.length ? `<p>${e(name)}さんのアレルギー（${e(matches.join('、'))}）が入っています。</p>` : '') +
+    (uncertain ? `<p>${e(name)}さんのアレルギーを確認できません。材料や原材料表示を確認してください。</p>` : '')
+  ).join('')}</aside>`;
+}
+
 function recipeSuggestion(recipe, featured = false, favorite = false) {
   const missing = recipe.missing[0];
   const missingLabel = missing && (missing.present ? named(missing.key) + 'がもう少しあれば' : named(missing.key) + 'があれば');
@@ -1079,7 +1111,7 @@ function recipeSuggestion(recipe, featured = false, favorite = false) {
       ${featured ? `<h3>${e(recipe.name)}</h3>` : `<strong>${e(recipe.name)}</strong>`}${recipe.custom ? familyBadge : ''} ${recipe.predictedFields?.length ? predictedBadge : ''}
       ${favorite ? '<span class="favorite-heart favorite-indicator" role="img" aria-label="お気に入り"></span>' : ''}
       ${missing ? `<span class="one-missing">${icon('plus')}${ingredientArt(missing)}<span>${e(missingLabel)}</span></span>` : ''}
-      ${expiryHints(recipe)}${mealFacts(recipe)}
+      ${dislikeChip(recipe.dislikes)}${expiryHints(recipe)}${mealFacts(recipe)}
     </div>
     ${featured ? `<div class="fridge-photo" data-meal-id="${recipe.id}">
       <img class="meal-photo" alt="${e(recipe.name)}の写真" hidden></div>` : ''}
@@ -1094,11 +1126,35 @@ function sharedThumbnail(item) {
   return cloud ? `<img alt="" class="shared-thumbnail" data-shared-thumbnail="${item.id}" hidden>` : '';
 }
 
+function recipeCollectionOptions() {
+  const people = getState().people;
+  const pending = familyRows.filter(row=>row.status === 'review' && Array.isArray(row.body?.ingredients) &&
+    row.body.ingredients.length && row.body.ingredients.every(item=>item?.name?.trim?.()))
+    .map(row=>({...row,status:'saved'}));
+  const family = familyRecipesForMenu([...familyRows,...pending],catalog,master,measures);
+  const publicRecipes = allergyMatches(recipes,people,catalog).recipes;
+  const allowed = allergyMatches(family.recipes,people,family.catalog,catalog).recipes;
+  const pendingIds = new Set(pending.map(row=>row.id));
+  const saved = allowed.filter(recipe=>!pendingIds.has(recipe.id));
+  const namedPending = new Set(allowed.filter(recipe=>pendingIds.has(recipe.id)).map(recipe=>recipe.id));
+  const disliked = recipeDislikeMatcher(people,family.catalog);
+  return { publicRecipes, saved, rows:familyRows, namedPending, filter:familyFilter, sheet:familySheet, cloud,
+    myView:myRecipesView, favorites:favoriteRecipes(), heartButton, thumbnail:sharedThumbnail,
+    retirement:showRetirement && familyFilter === 'mine', query:recipeQuery,
+    disliked:item=>dislikeChip(disliked(item)) };
+}
+
+function updateRecipeSearch(value) {
+  const results = app.querySelector('#recipe-collection-results');
+  if (!results) return;
+  recipeQuery = value;
+  results.innerHTML = privateViews().collectionResults(recipeCollectionOptions());
+  if (cloud) wireSharedPhotos();
+}
+
 function menuScreen() {
   const route = selection();
-  if (route === 'recipes') return privateViews().collection(
-    recipes, familyRows, familyFilter, familySheet, cloud, myRecipesView, favoriteRecipes(), heartButton, sharedThumbnail,
-    showRetirement && familyFilter === 'mine');
+  if (route === 'recipes') return privateViews().collection(recipeCollectionOptions());
   if (retiredRecipeIds.includes(Number(route))) return title('このレシピは入れ替えました') +
     '<a class="button" href="#menu/recipes">レシピ集へ</a>';
   if (cloud && route === 'write-recipe') return openFamilyEditor(null, route);
@@ -1116,21 +1172,26 @@ function menuScreen() {
     const row = familyRows.find(row => 'edit-' + row.id === route && row.status === 'saved');
     if (row) return openFamilyEditor(row, route);
   }
-  const result = menuChoices(!route);
-  const current = result.recipes.find(recipe => String(recipe.id) === route);
-  if (current) return recipeScreen(current);
   if (/^\d+$/.test(route)) {
-    const family = familyRecipesForMenu(familyRows, catalog, master, measures);
-    const saved = family.recipes.find(recipe => String(recipe.id) === route);
-    if (saved) return recipeScreen(familyRecipeDetail(saved, family.catalog, master));
-    const built = recipes.find(recipe => String(recipe.id) === route);
+    const state = getState();
+    const id = Number(route);
+    const built = recipes.find(recipe=>recipe.id === id);
     if (built) {
-      const people = getState().people.map(person=>({...person,allergies:[],dislikes:[]}));
-      const detail = recommendations([built], { ...getState(), people }, catalog, master, today()).recipes[0];
-      return recipeScreen(detail);
+      const warnings = recipeAllergyWarnings(built,state.people,catalog);
+      const people = state.people.map(person=>({...person,allergies:[]}));
+      const detail = recommendations([built],{...state,people},catalog,master,today()).recipes[0];
+      return recipeScreen(detail,warnings);
+    }
+    const family = familyRecipesForMenu(familyRows,catalog,master,measures);
+    const saved = family.recipes.find(recipe=>recipe.id === id);
+    if (saved) {
+      const warnings = recipeAllergyWarnings(saved,state.people,family.catalog,catalog);
+      const dislikes = recipeDislikeMatcher(state.people,family.catalog)(saved);
+      return recipeScreen({...familyRecipeDetail(saved,family.catalog,master),dislikes},warnings);
     }
     return privateViews().scanning(familyLoaded || !cloud);
   }
+  const result = menuChoices(!route);
   const favorites = favoriteRecipes();
   const [first, ...others] = preferFavoriteRecipes(result.recipes.filter(recipe => recipe.missing.length === 0),favorites);
   const near = result.hasStock ? preferFavoriteRecipes(result.recipes.filter(recipe => recipe.missing.length === 1),favorites) : [];
@@ -1202,7 +1263,7 @@ function privateAmount(item) {
   return amountLabel({label:item.amount,weight:grams.weight || grams.label});
 }
 
-function recipeScreen(recipe) {
+function recipeScreen(recipe,warnings) {
   const servings = recipe.custom ? recipe.servings : membersForMenu(getState().people).length || recipe.servings;
   const row = familyRows.find(row => row.id === recipe.id);
   const scale = servings / recipe.servings;
@@ -1211,20 +1272,22 @@ function recipeScreen(recipe) {
   const fromCollection = location.hash.split('/')[2] === 'recipes';
   const back = fromCollection ? '<a class="back" href="#menu/recipes">'+icon('chevron-left')+'レシピ集</a>' :
     '<a class="back" href="#menu">'+icon('chevron-left')+'献立</a>';
-  return recipe.custom ? privateRecipeScreen(recipe, row, servings) : back +
+  const banner = allergyBanner(warnings);
+  return banner + (recipe.custom ? privateRecipeScreen(recipe,row,servings) : back +
     `<header class="page-head recipe-title recipe-detail-head"><h1 aria-label="${e(recipe.name)}">${[...(wordSegments?.segment(recipe.name) ?? [{segment:recipe.name}])]
       .map(({segment}) => `<span>${e(segment)}</span>`).join('')}</h1>${heartButton(recipe)}</header>` +
     `<div class="recipe-meta">${mealFacts(recipe)}</div><div class="surface recipe-detail">${mealArt(recipe)}</div>
-    <div id="shared-recipe-gallery"></div>
+    ${warnings.length ? '' : '<div id="shared-recipe-gallery"></div>'}
     ${cloud ? cookedActions(recipe) : ''}${nutrientSection(recipe)}
     <section class="screen-section"><h2>材料 <small>${servings}人分</small></h2><ul class="surface plain">
-    ${recipe.coverage.map(item => `<li class="list-row"><span>${e(named(item.key))}${item.thaw ? ' <small class="muted">解凍が必要</small>' : ''}</span>
+    ${recipe.coverage.map(item => `<li class="list-row"><span class="recipe-ingredient-name">${e(named(item.key))}${item.thaw ? ' <small class="muted">解凍が必要</small>' : ''}
+      ${dislikeIngredient(recipe.dislikes,item.key)}</span>
       ${amountLabel(['water','dashi'].includes(item.key) ? {label:Math.round(item.grams)+'ml'} :
         cookingAmount(item.key,item.grams,measures))}</li>`).join('')}
     ${extraLiquids.map(([key,label])=>`<li class="list-row"><span>${key==='water'?'水':'だし'}</span>${amountLabel({label})}</li>`).join('')}</ul>
     <p class="muted">アレルゲン　${e(recipeAllergens(recipe,catalog).join('、') || '登録項目なし')}。市販品は原材料表示も確認してください。</p></section>
     <section class="screen-section"><h2>作り方</h2><ol class="surface steps">${recipe.steps.map(step => `<li>${e(scaledMethodLiquids(step,scale))}</li>`).join('')}</ol></section>
-    ${searchOptions(recipe)}`;
+    ${searchOptions(recipe)}`);
 }
 
 function privateRecipeScreen(recipe, row, servings) {
@@ -1234,7 +1297,7 @@ function privateRecipeScreen(recipe, row, servings) {
     <div class="recipe-meta">${mealFacts(recipe)}</div><div class="surface">${mealArt(recipe)}</div>
     ${nutrientSection(recipe)}
     <section class="screen-section"><h2>材料 <small>${servings}人分</small></h2><ul class="surface plain">
-    ${recipe.ingredients.map(item => `<li class="list-row"><span>${e(item.name)}</span>${privateAmount(item)}</li>`).join('')}</ul>
+    ${recipe.ingredients.map(item => `<li class="list-row"><span class="recipe-ingredient-name">${e(item.name)}${dislikeIngredient(recipe.dislikes,item.key)}</span>${privateAmount(item)}</li>`).join('')}</ul>
     <p class="muted">${recipe.allergens.length ? 'アレルゲン　' + e(recipe.allergens.join('、')) + '。' : ''}アレルゲンは材料や原材料表示を確認してください。</p></section>
     <section class="screen-section"><h2>作り方</h2><ol class="surface steps">${recipe.steps.map(step => `<li>${e(step)}</li>`).join('')}</ol></section>
     <div class="screen-section surface"><a class="list-row" href="#menu/edit-${row.id}">レシピを編集${icon('chevron-right')}</a>
@@ -1257,7 +1320,8 @@ function settingsScreen() {
   if (cloud && selection() === 'account') return location.hash === '#settings/account/delete' ?
     accountUi.deletion(accountDeleteDetails,accountDeleteStep) : accountUi.account(account?.email);
   if (cloud && selection() === 'photo-review' && isModerator()) return `<a class="back" href="#settings">${icon('chevron-left')}設定</a>`
-    + title('みんなの写真の確認') + sharedUi.review(sharedReview,sharedReviewActive,sharedReviewPage,sharedName);
+    + title('みんなの写真の確認') + sharedUi.review(sharedReview && visibleSharedPhotos(sharedReview),
+      sharedReviewActive,sharedReviewPage,sharedName,sharedReview?.length === 30);
   if (cloud && selection() === 'moderators' && role === 'owner') return `<a class="back" href="#settings">${icon('chevron-left')}設定</a>`
     + sharedUi.moderators(moderators);
   if (cloud && selection() === 'password') return accountUi.changePassword();
@@ -1429,12 +1493,16 @@ function filterDislikes(target) {
 app.addEventListener('input', event => {
   const target = event.target;
   if (target.name === 'dislike-search') filterDislikes(target);
+  if (target.name === 'recipe-search' && !event.isComposing) updateRecipeSearch(target.value);
   if (['allergies','dislikes','allergy-choice','dislike-choice'].includes(target.name)) {
     updateRestrictionSummary(target.form);
   }
 });
+app.addEventListener('compositionend',event=>{
+  if (event.target.name === 'recipe-search') updateRecipeSearch(event.target.value);
+});
 app.addEventListener('keydown', event => {
-  if (event.key === 'Enter' && event.target.name === 'dislike-search') event.preventDefault();
+  if (event.key === 'Enter' && !event.isComposing && ['dislike-search','recipe-search'].includes(event.target.name)) event.preventDefault();
 });
 
 async function confirmUnmatchedAllergies(words) {
@@ -1743,6 +1811,8 @@ function render(focus = false) {
   }
   editing = false;
   const route = path();
+  const recipeSearch = !focus && document.activeElement?.name === 'recipe-search' && selection() === 'recipes'
+    ? [document.activeElement.selectionStart,document.activeElement.selectionEnd] : null;
   app.innerHTML = Object.hasOwn(legalNames,route) && (route !== 'about' || home) ? legalScreen(route) :
     home && !recoveryInfo && !legalRequired ? (Object.hasOwn(screens,route) ? screens[route] : menuScreen)() : authScreen();
   if (home && sharedAction) app.insertAdjacentHTML('beforeend',sharedUi.dialog(sharedAction));
@@ -1750,6 +1820,11 @@ function render(focus = false) {
   syncChoices(app);
   if (home && path() === 'receipt' && draft) updateAllocation();
   if (focus) app.focus({ preventScroll: true });
+  else if (recipeSearch) {
+    const field = app.querySelector('[name=recipe-search]');
+    field?.focus({preventScroll:true});
+    field?.setSelectionRange(...recipeSearch);
+  }
   const sheet = app.querySelector('dialog');
   if (sheet) {
     sheet.addEventListener('close', () => {

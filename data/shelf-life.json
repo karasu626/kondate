@@ -7,7 +7,8 @@
       "art": "poultry",
       "keys": [
         "chicken",
-        "thigh"
+        "thigh",
+        "chickenTender"
       ],
       "names": [],
       "days": {
@@ -192,7 +193,8 @@
         "squid",
         "octopus",
         "scallop",
-        "shirasu"
+        "shirasu",
+        "shishamo"
       ],
       "names": [
         "切り身",
@@ -244,7 +246,8 @@
         "bok",
         "mizuna",
         "celery",
-        "shiso"
+        "shiso",
+        "shungiku"
       ],
       "names": [
         "小松菜"
@@ -876,7 +879,8 @@
         "greenbean",
         "asparagus",
         "bitter",
-        "ginger"
+        "ginger",
+        "woodEar"
       ],
       "names": [],
       "days": {
@@ -923,7 +927,9 @@
         "konjac",
         "shirataki",
         "dashi",
-        "napaPickled"
+        "napaPickled",
+        "aduki",
+        "fuki"
       ],
       "names": [],
       "days": {
@@ -964,7 +970,8 @@
       "label": "食パン",
       "art": "dry-goods",
       "keys": [
-        "bread"
+        "bread",
+        "baguette"
       ],
       "names": [],
       "days": {
@@ -1068,6 +1075,293 @@
       "note": "冷やしすぎを避け、表示や熟し具合を確認。",
       "avoidFreeze": false,
       "default": "room"
+    },
+    {
+      "id": "shellfish",
+      "label": "加熱用の貝",
+      "art": "fish",
+      "keys": [
+        "shijimi",
+        "oyster",
+        "freshClam",
+        "hamaguri"
+      ],
+      "names": [],
+      "days": {
+        "cold": 0,
+        "frozen": 14,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "購入当日に加熱。冷凍は小分けにし、解凍品は再冷凍しない。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "fishRoe",
+      "label": "魚卵・加工魚介",
+      "art": "fish",
+      "keys": [
+        "mentaiko",
+        "tarako",
+        "chirimen",
+        "eel"
+      ],
+      "names": [],
+      "days": {
+        "cold": 1,
+        "frozen": 14,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "開封後の冷蔵目安。消費期限・加熱表示を優先。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "duckMeat",
+      "label": "合鴨肉",
+      "art": "poultry",
+      "keys": [
+        "duck"
+      ],
+      "names": [],
+      "days": {
+        "cold": 1,
+        "frozen": 14,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "汁が他の食材に触れないよう分けて冷蔵。解凍品は再冷凍しない。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "dryNew",
+      "label": "新しい乾物",
+      "art": "dry-goods",
+      "keys": [
+        "chili",
+        "driedShiitake",
+        "sakuraShrimp",
+        "vermicelli",
+        "mochiRice",
+        "kombu",
+        "saltKombu",
+        "ricePaper",
+        "cashew"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "密閉して湿気の少ない場所へ。製品表示の期限を優先。",
+      "avoidFreeze": true,
+      "default": "room"
+    },
+    {
+      "id": "freshPepper",
+      "label": "実もの・さや豆",
+      "art": "produce",
+      "keys": [
+        "shishito",
+        "fava",
+        "chestnut"
+      ],
+      "names": [],
+      "days": {
+        "cold": 3,
+        "frozen": 14,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "水気を除いて冷蔵。さや豆は下ゆで後に小分けして冷凍。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "aromatics",
+      "label": "生の薬味・ハーブ",
+      "art": "leaf",
+      "keys": [
+        "myoga",
+        "mitsuba",
+        "basil"
+      ],
+      "names": [],
+      "days": {
+        "cold": 3,
+        "frozen": 14,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "乾きにくく包んで冷蔵。冷凍すると食感が変わるので加熱用に。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "fishPaste",
+      "label": "魚の練り製品",
+      "art": "fish",
+      "keys": [
+        "goboTempura",
+        "kamaboko"
+      ],
+      "names": [],
+      "days": {
+        "cold": 2,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "開封後の冷蔵目安。凍結は食感が変わりやすいので表示優先。",
+      "avoidFreeze": true,
+      "default": "cold"
+    },
+    {
+      "id": "picklesNew",
+      "label": "漬物",
+      "art": "produce",
+      "keys": [
+        "redGinger",
+        "zhaCai",
+        "kimchi",
+        "ume"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "開封後の保存と期限は商品表示を確認。清潔な箸で取り分ける。",
+      "avoidFreeze": true,
+      "default": "cold"
+    },
+    {
+      "id": "condimentNew",
+      "label": "調味料",
+      "art": "seasoning",
+      "keys": [
+        "tianmian",
+        "fishSauce",
+        "yuzuJuice",
+        "sake"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "開封後は瓶や袋の保存表示・期限を優先。",
+      "avoidFreeze": true,
+      "default": "cold"
+    },
+    {
+      "id": "packedMochi",
+      "label": "個包装の餅",
+      "art": "grain",
+      "keys": [
+        "mochi"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": 30,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "未開封は製品表示。開封後は密閉して保存し、カビのある餅は使わない。",
+      "avoidFreeze": false,
+      "default": "room"
+    },
+    {
+      "id": "freshDairy",
+      "label": "フレッシュチーズ",
+      "art": "cheese",
+      "keys": [
+        "mozzarella"
+      ],
+      "names": [],
+      "days": {
+        "cold": 1,
+        "frozen": null,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "開封したら清潔な器に移し早めに消費。製品表示の期限を優先。",
+      "avoidFreeze": true,
+      "default": "cold"
+    },
+    {
+      "id": "wetSeaweed",
+      "label": "生・水戻し海藻",
+      "art": "produce",
+      "keys": [
+        "mozuku",
+        "cutKombu"
+      ],
+      "names": [],
+      "days": {
+        "cold": 1,
+        "frozen": 14,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "水分を切って冷蔵。塩蔵品は表示の指示に従って塩抜き。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "chilledWrapper",
+      "label": "生麺・皮",
+      "art": "grain",
+      "keys": [
+        "gyozaSkin",
+        "ramen"
+      ],
+      "names": [],
+      "days": {
+        "cold": 2,
+        "frozen": 14,
+        "room": null
+      },
+      "sources": [
+        "https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/frige.html"
+      ],
+      "note": "期限は商品表示優先。冷凍は1食分ずつ密閉する。",
+      "avoidFreeze": false,
+      "default": "cold"
     }
   ]
 }

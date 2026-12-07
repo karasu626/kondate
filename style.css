@@ -260,8 +260,8 @@ details[open] > .detail-toggle .icon { transform: rotate(90deg); }
 
 .stock-group + .stock-group { margin-top: var(--s3); }
 .stock-group h2 { margin-bottom: var(--s2); color: var(--muted); font-size: 15px; font-weight: 400; }
-.manual-search { display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s3); }
-.manual-search input { min-height: 48px; width: 100%; border: 0; background: transparent; }
+.manual-search, .recipe-search { display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s3); }
+.manual-search input, .recipe-search input { min-height: 48px; width: 100%; border: 0; background: transparent; }
 .manual-categories { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: var(--s2); margin: var(--s3) 0;
   padding-block: var(--s1); overscroll-behavior-x: contain; scrollbar-width: none; }
 .manual-categories button { flex: none; min-height: 44px; padding: 0 var(--s3); white-space: nowrap;
@@ -474,3 +474,21 @@ details[open] > .detail-toggle .icon { transform: rotate(90deg); }
 .usage-capacity details[open] summary .icon { transform: rotate(90deg); }
 .usage-row dd { margin-left: auto; text-align: right; white-space: nowrap; }
 .usage-state { padding: var(--s3); }
+
+.recipe-dislike {
+  display: inline-block; max-width: 100%; margin: var(--s1) 0 0;
+  padding: 0 var(--s2); border-radius: var(--round); background: #fff1d8;
+  color: #70450b; font-size: 13px; white-space: normal; overflow-wrap: anywhere;
+}
+.recipe-dislike strong { font-size: inherit; font-weight: 600; }
+.recipe-suggestion > .recipe-dislike,.recipe-collection-row .recipe-dislike { display: table; }
+.recipe-ingredient-name { min-width: 0; overflow-wrap: anywhere; }
+.recipe-ingredient-name .recipe-dislike { display: table; }
+.recipe-allergy-banner {
+  padding: var(--s2) var(--s3); margin-bottom: var(--s2); border-radius: var(--round);
+  background: #fce8e9; border-left: 4px solid var(--danger); color: #91272c; font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.recipe-allergy-banner p + p { margin-top: var(--s1); }
+.recipe-dislike > strong + span { margin-inline-start: var(--s1); }
+.recipe-search { margin-bottom: var(--s2); }

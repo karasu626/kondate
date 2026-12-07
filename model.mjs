@@ -58,6 +58,49 @@ export function allergyMatches(recipes, people, catalog, knownCatalog = catalog)
   }), uncertain: [] };
 }
 
+export function recipeDislikeMatcher(people, catalog) {
+  const preferences = people.map(person => ({
+    name: person.name?.trim() || '家族',
+    terms: (person.dislikes ?? []).map(normalized).filter(Boolean),
+  })).filter(person => person.terms.length);
+  if (!preferences.length) return () => [];
+  const cached = new Map();
+  return recipe => [...new Set(recipe.ingredients.map(({key}) => key))].flatMap(key => {
+    if (!cached.has(key)) {
+      const [,label,,aliases] = catalog[key] ?? [];
+      const names = label ? [label,...aliases].map(normalized) : [];
+      const people = preferences.filter(person => person.terms.some(term =>
+        names.some(name => name.includes(term)))).map(person => person.name);
+      cached.set(key,people.length ? [{ key,label,people }] : []);
+    }
+    return cached.get(key);
+  });
+}
+
+export function recipeAllergyWarnings(recipe, people, catalog, knownCatalog = catalog) {
+  // Unknown ingredients can block a suggestion without proving a particular allergen is present.
+  const knownRecipe = { ...recipe, ingredients:recipe.ingredients.filter(({key}) => catalog[key]?.[2]) };
+  return people.flatMap(person => {
+    const allergies = person.allergies ?? [];
+    if (!allergies.length) return [];
+    const personName = person.name?.trim() || '家族';
+    const matches = allergies.filter(word => {
+      const result = allergyMatches([knownRecipe],[{allergies:[word]}],catalog,knownCatalog);
+      return !result.uncertain.length && !result.recipes.length;
+    });
+    const remaining = allergyMatches([recipe],[{allergies:allergies.filter(word=>!matches.includes(word))}],catalog,knownCatalog);
+    const uncertain = Boolean(remaining.uncertain.length) ||
+      (knownRecipe.ingredients.length !== recipe.ingredients.length && !remaining.recipes.length);
+    return [{ name:personName, matches:[...new Set(matches)], uncertain }].filter(warning=>warning.matches.length||warning.uncertain);
+  });
+}
+
+export function recipePriority(a, b) {
+  return Number(a.recent) - Number(b.recent) || b.soonCount - a.soonCount ||
+    b.using.length - a.using.length || b.goalMatches - a.goalMatches ||
+    Number(Boolean(a.dislikes?.length)) - Number(Boolean(b.dislikes?.length));
+}
+
 export function nutrition(recipe, catalog, master) {
   return Object.fromEntries(Object.keys(NUTRIENTS).map(nutrient => {
     let sum = 0;
@@ -84,7 +127,7 @@ const dayMs = 86_400_000;
 export function recommendations(recipes, state, catalog, master, today, options = {}) {
   const people = membersForMenu(state.people);
   const safe = allergyMatches(recipes, state.people, catalog, options.knownCatalog);
-  const dislikes = people.flatMap(person => person.dislikes ?? []).map(normalized);
+  const disliked = recipeDislikeMatcher(state.people,catalog);
   const goals = options.goal ? [options.goal] : [...new Set(people.flatMap(person => person.goals ?? []))];
   const staplesToCheck = new Set(state.staplesToCheck ?? []);
   const stockByKey = new Map();
@@ -100,10 +143,6 @@ export function recommendations(recipes, state, catalog, master, today, options 
   const by = new Date(Date.parse(today) + 3 * dayMs).toISOString().slice(0, 10);
   const cookedAt = options.cookedAt ?? {};
   const choices = safe.recipes.flatMap(recipe => {
-    if (recipe.ingredients.some(({ key }) => {
-      const [, label, , aliases] = catalog[key];
-      return dislikes.some(word => [label, ...aliases].some(name => normalized(name).includes(word)));
-    })) return [];
     const nutrients = nutrition(recipe, catalog, master);
     const goalMatches = goals.filter(goal => goal === 'pcos'
       ? (nutrients.folate ?? 0) >= 40 || (nutrients.fiber ?? 0) >= 3 : recipe.tags.includes(goal)).length;
@@ -132,10 +171,9 @@ export function recommendations(recipes, state, catalog, master, today, options 
     const recent = timestamp >= dayStart - 7 * dayMs && timestamp < dayStart + dayMs;
     const using = coverage.filter(item => item.present && !item.assumed);
     return [{ ...recipe, nutrients, coverage, missing, using, recent, goalMatches,
-      soonCount: using.filter(item => item.soon).length }];
+      soonCount: using.filter(item => item.soon).length, dislikes:disliked(recipe) }];
   });
-  return { recipes: choices.sort((a, b) => Number(a.recent) - Number(b.recent) ||
-    b.soonCount - a.soonCount || b.using.length - a.using.length || b.goalMatches - a.goalMatches ||
+  return { recipes: choices.sort((a, b) => recipePriority(a,b) ||
     (a.minutes ?? Infinity) - (b.minutes ?? Infinity)),
     uncertain: safe.uncertain, hasStock: stockByKey.size > 0 };
 }

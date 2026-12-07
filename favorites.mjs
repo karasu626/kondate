@@ -1,3 +1,5 @@
+import { recipePriority } from './model.mjs';
+
 export function myRecipes(builtIn, saved, favorites, view) {
   if (view === 'family') return saved;
   const recipes = new Map([...builtIn, ...saved].map(recipe => [recipe.id, recipe]));
@@ -10,8 +12,7 @@ export function myRecipes(builtIn, saved, favorites, view) {
 
 export function preferFavoriteRecipes(recipes, favorites) {
   if (!favorites.size) return recipes;
-  return [...recipes].sort((a,b) => Number(a.recent)-Number(b.recent) ||
-    b.soonCount-a.soonCount || b.using.length-a.using.length || b.goalMatches-a.goalMatches ||
+  return [...recipes].sort((a,b) => recipePriority(a,b) ||
     Number(favorites.has(b.id))-Number(favorites.has(a.id)));
 }
 

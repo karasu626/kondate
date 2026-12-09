@@ -127,6 +127,7 @@ progress::-webkit-progress-value { background: var(--accent); border-radius: 3px
 progress::-moz-progress-bar { background: var(--accent); border-radius: 3px; }
 .steps { padding: var(--s3) var(--s3) var(--s3) var(--s4); }
 .steps li + li { margin: var(--s2) 0 0; }
+.recipe-tip { padding: var(--s3); }
 .segments { display: grid; grid-template-columns: repeat(3,1fr); gap: var(--s1); background: var(--line);
   padding: var(--s1); border-radius: var(--round); margin: 0 0 var(--s3); }
 .segments button { min-height: 44px; border: 0; background: transparent; border-radius: var(--round); font-size: 15px; }
@@ -385,7 +386,7 @@ details[open] > .detail-toggle .icon { transform: rotate(90deg); }
 
 .recipe-amount { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline;
   column-gap: var(--s1); flex: 0 1 auto; text-align: right; font-variant-numeric: tabular-nums; }
-.recipe-amount small { color: var(--muted); font-size: 13px; }
+.recipe-amount small { color: #62626a; font-size: 13px; white-space: nowrap; }
 
 .account-mark { display: inline-block; padding: 0 var(--s1); border-radius: var(--s1);
   background: var(--pale); color: var(--accent); font-size: var(--body-sm, .8125rem); }

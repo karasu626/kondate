@@ -1,7 +1,8 @@
 const fractions = [[0,''],[.25,'1/4'],[1/3,'1/3'],[.5,'1/2'],[2/3,'2/3'],[.75,'3/4'],[1,'']];
 const countUnits = ['個','本','枚','丁','片','かけ','切れ'];
 
-const gramsText = grams => new Intl.NumberFormat('ja-JP',{maximumFractionDigits:2}).format(grams)+'g';
+const weightFormat = new Intl.NumberFormat('ja-JP',{maximumFractionDigits:2});
+const gramsText = grams => weightFormat.format(grams)+'g';
 
 function countText(value, choices) {
   const whole = Math.floor(value);
@@ -44,23 +45,59 @@ function liquidAmount(grams, density) {
   return ml>=200 && ml%50===0 ? countText(ml/200,fractions)+'カップ（'+ml+'ml）' : ml+'ml';
 }
 
+function countedAmount(grams, unit, unitWeight, prefix, key) {
+  const count = grams/unitWeight;
+  if (unit === 'cm') return Math.max(0.5,Math.round(count))+'cm';
+  if (unit === '大さじ') {
+    return spoonAmount(grams,{'大さじ':unitWeight,'小さじ':unitWeight/3}).label;
+  }
+  if (unit === '尾' || unit === '粒') return prefix+Math.max(1,Math.round(count))+unit;
+  const halves = count >= 1 || key === 'garlic' || key === 'ginger';
+  const minimum = halves ? .5 : .25;
+  const value = halves ? Math.round(count*2)/2 : count;
+  return prefix+countText(Math.max(minimum,value),halves ? halfUnits : fractions)+unit;
+}
+
 export function cookingAmount(key, grams, measures) {
   if (!Number.isFinite(grams) || grams<=0) return { label:'', weight:'' };
   const table = measures[key];
   const precise = gramsText(grams);
-  if (key==='butter' && grams%10===0) return {label:precise,weight:''};
+  const display = table?.display;
+  if (display?.unit === 'g') return {label:precise,weight:''};
   let label;
-  if (['water','dashi','milk','soyMilk'].includes(key) && table?.ml) {
+  if (display) {
+    const short = display.smallLengthGrams && grams < display.grams/4;
+    label = short ? countedAmount(grams,'cm',display.smallLengthGrams,'',key) :
+      countedAmount(grams,display.unit,display.grams,display.prefix ?? '',key);
+  } else if (['water','dashi','milk','soyMilk','yuzuJuice'].includes(key) && table?.ml) {
     label = liquidAmount(grams,table.ml);
   } else {
     const unit = countUnits.find(unit=>table?.[unit]);
-    const count = unit ? grams/table[unit] : 0;
-    const halves = count >= 1 || key === 'garlic' || key === 'ginger';
-    const minimum = halves ? .5 : .25;
-    label = count >= .125 ? countText(halves ? Math.max(minimum,Math.round(count*2)/2) : Math.max(minimum,count), halves ? halfUnits : fractions) + unit :
+    label = unit && grams/table[unit]>=.125 ? countedAmount(grams,unit,table[unit],'',key) :
       spoonAmount(grams,table)?.label;
   }
   return label ? {label,weight:precise} : {label:precise,weight:''};
+}
+
+function authoredDisplayWeight(text, display) {
+  if (!display?.grams) return null;
+  const amount = text.match(/^(?:中|小|大|葉|茶わん|茶碗)?(\d+\/\d+|\d+(?:[.]\d+)?)(?:と(\d+\/\d+))?(.+)$/);
+  if (!amount) return null;
+  const unitWeight = amount[3] === display.unit ? display.grams :
+    amount[3] === 'cm' ? display.smallLengthGrams : null;
+  if (!unitWeight) return null;
+  const numeric = token => {
+    const [numerator,denominator=1] = token.split('/').map(Number);
+    return numerator/denominator;
+  };
+  return (numeric(amount[1])+(amount[2] ? numeric(amount[2]) : 0))*unitWeight;
+}
+
+export function privateCookingAmount(key, amount, grams, measures) {
+  const entered = amount.normalize('NFKC').replaceAll('⁄','/').replace(/\s+/g,'');
+  if (/^\d+(?:\.\d+)?(?:kg|g)$/i.test(entered) && grams > 0) return cookingAmount(key,grams,measures);
+  const estimated = grams ?? authoredDisplayWeight(entered,measures[key]?.display);
+  return {label:amount,weight:Number.isFinite(estimated) && estimated>0 ? gramsText(estimated) : ''};
 }
 
 const measuredLiquid = /((?:かつお)?だし|(?:冷)?水)\s*(?:(大さじ|小さじ|カップ)\s*(\d+(?:と\d+\/\d+|\/\d+|[.]\d+)?)|(\d+(?:[.]\d+)?)\s*(ml|cc|カップ|l)(?![a-z]))/gi;

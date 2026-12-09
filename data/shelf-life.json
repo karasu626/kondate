@@ -8,7 +8,8 @@
       "keys": [
         "chicken",
         "thigh",
-        "chickenTender"
+        "chickenTender",
+        "wing", "chickenLiver", "chickenSkin"
       ],
       "names": [],
       "days": {
@@ -32,7 +33,7 @@
         "pork",
         "porkTrim",
         "porkBelly",
-        "porkLoin"
+        "porkLoin", "porkLiver"
       ],
       "names": [
         "豚こま",
@@ -57,7 +58,7 @@
       "id": "porkBlock",
       "label": "豚肉（かたまり）",
       "art": "meat",
-      "keys": [],
+      "keys": ["porkTenderloin"],
       "names": [
         "豚ブロック",
         "豚肉ブロック",
@@ -194,7 +195,10 @@
         "octopus",
         "scallop",
         "shirasu",
-        "shishamo"
+        "shishamo",
+        "seabream",
+        "flounder",
+        "kinmedai", "herring", "sawara", "itoyori", "cutlassfish", "driedHokke", "rockfish", "sandfish"
       ],
       "names": [
         "切り身",
@@ -294,7 +298,7 @@
       "label": "レタスなど生食用の葉物",
       "art": "leaf",
       "keys": [
-        "lettuce"
+        "lettuce", "coriander", "waterSpinach", "peaShoot", "watercress", "arugula", "yukina", "nabana", "leek", "malabarSpinach", "okahijiki", "molokhia", "shirona", "parsley"
       ],
       "names": [
         "レタス"
@@ -526,7 +530,7 @@
         "eringi",
         "maitake",
         "nameko",
-        "mushroom"
+        "mushroom", "hiratake"
       ],
       "names": [
         "きのこ",
@@ -678,7 +682,7 @@
       "label": "炊いたごはん",
       "art": "grain",
       "keys": [
-        "rice"
+        "rice", "brownRice"
       ],
       "names": [],
       "days": {
@@ -722,7 +726,7 @@
         "olive",
         "sesameoil",
         "sesame",
-        "vinegar"
+        "vinegar", "sobaFlour", "blackSoy", "tazukuriFish", "dryPersimmon", "breadFlour", "dryYeast", "hojichaPowder", "driedScallop", "bakedFu", "coconutMilk", "peanut", "blackSugar", "kuzuStarch", "barley", "funori", "almond", "salmonCan", "mackerelMisoCan", "quailCan", "cornMeal", "chickpeaDry", "quinoa", "wholeWheatFlour", "egoma", "sobaGroats", "driedHerring", "driedYuba", "driedFig", "pureCocoa", "riceFlour", "tororoKombu", "sardineCan", "aosa"
       ],
       "names": [],
       "days": {
@@ -765,7 +769,7 @@
         "soybean",
         "chickpea",
         "lentil",
-        "bamboo"
+        "bamboo", "kidneyBean"
       ],
       "names": [],
       "days": {
@@ -880,7 +884,8 @@
         "asparagus",
         "bitter",
         "ginger",
-        "woodEar"
+        "woodEar",
+        "winterMelon", "snapPea", "fukiBud", "taraBud", "freshWasabi", "babyCorn"
       ],
       "names": [],
       "days": {
@@ -904,7 +909,8 @@
         "taro",
         "yam",
         "sweetpotato",
-        "garlic"
+        "garlic",
+        "lilyBulb", "beet", "redOnion"
       ],
       "names": [],
       "days": {
@@ -929,7 +935,9 @@
         "dashi",
         "napaPickled",
         "aduki",
-        "fuki"
+        "fuki",
+        "anko",
+        "junsai", "freshYuba", "rakkyou"
       ],
       "names": [],
       "days": {
@@ -950,7 +958,7 @@
       "art": "noodles",
       "keys": [
         "yakisoba",
-        "udon"
+        "udon", "freshRiceNoodle"
       ],
       "names": [],
       "days": {
@@ -971,7 +979,7 @@
       "art": "dry-goods",
       "keys": [
         "bread",
-        "baguette"
+        "baguette", "ryeBread"
       ],
       "names": [],
       "days": {
@@ -992,7 +1000,8 @@
       "art": "dairy",
       "keys": [
         "cheese",
-        "butter"
+        "butter",
+        "parmesan", "creamCheese"
       ],
       "names": [],
       "days": {
@@ -1041,7 +1050,8 @@
       "art": "produce",
       "keys": [
         "apple",
-        "mandarin"
+        "mandarin",
+        "strawberry", "pineapple", "avocado", "fig", "limeJuice", "persimmon"
       ],
       "names": [],
       "days": {
@@ -1107,7 +1117,8 @@
         "mentaiko",
         "tarako",
         "chirimen",
-        "eel"
+        "eel",
+        "sardineDried"
       ],
       "names": [],
       "days": {
@@ -1155,7 +1166,17 @@
         "kombu",
         "saltKombu",
         "ricePaper",
-        "cashew"
+        "cashew",
+        "surume",
+        "bonitoFlakes",
+        "kanpyo",
+        "shiratamako",
+        "joshinko",
+        "kinako",
+        "walnut",
+        "kanten",
+        "crabCan",
+        "mackerelCan"
       ],
       "names": [],
       "days": {
@@ -1177,7 +1198,9 @@
       "keys": [
         "shishito",
         "fava",
-        "chestnut"
+        "chestnut",
+        "snowpea",
+        "garlicStems"
       ],
       "names": [],
       "days": {
@@ -1199,7 +1222,8 @@
       "keys": [
         "myoga",
         "mitsuba",
-        "basil"
+        "basil",
+        "seri"
       ],
       "names": [],
       "days": {
@@ -1243,7 +1267,9 @@
         "redGinger",
         "zhaCai",
         "kimchi",
-        "ume"
+        "ume",
+        "takuan",
+        "takana"
       ],
       "names": [],
       "days": {
@@ -1266,7 +1292,9 @@
         "tianmian",
         "fishSauce",
         "yuzuJuice",
-        "sake"
+        "sake",
+        "anchovy",
+        "blackOlive"
       ],
       "names": [],
       "days": {
@@ -1306,7 +1334,7 @@
       "label": "フレッシュチーズ",
       "art": "cheese",
       "keys": [
-        "mozzarella"
+        "mozzarella", "cottageCheese", "mascarpone"
       ],
       "names": [],
       "days": {
@@ -1362,6 +1390,47 @@
       "note": "期限は商品表示優先。冷凍は1食分ずつ密閉する。",
       "avoidFreeze": false,
       "default": "cold"
+    },
+    {
+      "id": "sakeLees",
+      "label": "酒粕",
+      "art": "dry-goods",
+      "keys": [
+        "sakeLees"
+      ],
+      "names": [],
+      "days": {
+        "cold": 30,
+        "frozen": 90,
+        "room": null
+      },
+      "sources": [
+        "https://www.hakutsuru.co.jp/customer/faq/sakekasu/",
+        "https://www.fukumitsuya.com/products/faq/"
+      ],
+      "note": "商品表示を優先。乾燥を防いで密封し、冷凍するときは小分けにする。",
+      "avoidFreeze": false,
+      "default": "cold"
+    },
+    {
+      "id": "blackVinegar",
+      "label": "黒酢",
+      "art": "seasoning",
+      "keys": [
+        "blackVinegar"
+      ],
+      "names": [],
+      "days": {
+        "cold": null,
+        "frozen": null,
+        "room": 90
+      },
+      "sources": [
+        "https://faq.mizkan.co.jp/faq/show/2999?category_id=159&site_domain=default"
+      ],
+      "note": "加糖していない黒酢が対象。商品表示を優先。",
+      "avoidFreeze": true,
+      "default": "room"
     }
   ]
 }

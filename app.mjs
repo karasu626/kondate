@@ -2,7 +2,7 @@ import { appVersion, legalVersion, legalNames, legalBody, legalLinks, consentCon
 import config from './config.js';
 import { feedbackCsv, feedbackViews } from './feedback.mjs';
 import { usageView } from './usage.mjs';
-import { cookingAmount, methodLiquids, scaledMethodLiquids } from './recipe-amounts.mjs';
+import { cookingAmount, privateCookingAmount, methodLiquids, scaledMethodLiquids } from './recipe-amounts.mjs';
 import { requiredAllergens, allergyCategories, allergyChoiceLabel, dislikeChoices, unmatchedAllergies,
   restrictionsFromForm, restrictionsSummary, recipeAllergens, isDislikeChoice, unconfirmedMenuAllergies } from './allergy-settings.mjs';
 import { Favorites, preferFavoriteRecipes } from './favorites.mjs';
@@ -1304,15 +1304,11 @@ function nutrientSection(recipe) {
 }
 
 function amountLabel({label,weight}) {
-  return `<span class="recipe-amount"><span>${e(label)}</span>${weight? `<small>（${e(weight)}）</small>`:''}</span>`;
+  return `<span class="recipe-amount"><span>${e(label)}</span>${weight? `<small>（約${e(weight)}）</small>`:''}</span>`;
 }
 
 function privateAmount(item) {
-  const grams = cookingAmount(item.key,item.grams,measures);
-  if (/^\d+(?:\.\d+)?\s*(?:kg|g|ml)$/i.test(item.amount.normalize('NFKC')) && grams.label) {
-    return amountLabel(grams);
-  }
-  return amountLabel({label:item.amount,weight:grams.weight || grams.label});
+  return amountLabel(privateCookingAmount(item.key,item.amount,item.grams,measures));
 }
 
 function recipeScreen(recipe,warnings) {
@@ -1338,8 +1334,15 @@ function recipeScreen(recipe,warnings) {
         cookingAmount(item.key,item.grams,measures))}</li>`).join('')}
     ${extraLiquids.map(([key,label])=>`<li class="list-row"><span>${key==='water'?'水':'だし'}</span>${amountLabel({label})}</li>`).join('')}</ul>
     <p class="muted">アレルゲン　${e(recipeAllergens(recipe,catalog).join('、') || '登録項目なし')}。市販品は原材料表示も確認してください。</p></section>
-    <section class="screen-section"><h2>作り方</h2><ol class="surface steps">${recipe.steps.map(step => `<li>${e(scaledMethodLiquids(step,scale))}</li>`).join('')}</ol></section>
+    ${recipeMethod(recipe,scale)}
     ${searchOptions(recipe)}`);
+}
+
+function recipeMethod(recipe, scale = 1) {
+  const tip = typeof recipe.tip === 'string' ? recipe.tip.trim() : '';
+  return `<section class="screen-section"><h2>作り方</h2><ol class="surface steps">
+    ${recipe.steps.map(step => `<li>${e(scaledMethodLiquids(step,scale))}</li>`).join('')}</ol></section>
+    ${tip ? `<section class="screen-section"><h2>コツ</h2><p class="surface recipe-tip">${e(tip)}</p></section>` : ''}`;
 }
 
 function privateRecipeScreen(recipe, row, servings) {
@@ -1351,7 +1354,7 @@ function privateRecipeScreen(recipe, row, servings) {
     <section class="screen-section"><h2>材料 <small>${servings}人分</small></h2><ul class="surface plain">
     ${recipe.ingredients.map(item => `<li class="list-row"><span class="recipe-ingredient-name">${e(item.name)}${dislikeIngredient(recipe.dislikes,item.key,item.raw)}</span>${privateAmount(item)}</li>`).join('')}</ul>
     <p class="muted">${recipe.allergens.length ? 'アレルゲン　' + e(recipe.allergens.join('、')) + '。' : ''}アレルゲンは材料や原材料表示を確認してください。</p></section>
-    <section class="screen-section"><h2>作り方</h2><ol class="surface steps">${recipe.steps.map(step => `<li>${e(step)}</li>`).join('')}</ol></section>
+    ${recipeMethod(recipe)}
     <div class="screen-section surface"><a class="list-row" href="#menu/edit-${row.id}">レシピを編集${icon('chevron-right')}</a>
     <button type="button" class="list-row" data-action="private-ask-delete">レシピを削除</button></div>
     ${familySheet === 'delete' ? privateViews().deleteDialog(row) : ''}`;
